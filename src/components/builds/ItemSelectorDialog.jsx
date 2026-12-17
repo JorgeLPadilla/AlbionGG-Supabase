@@ -8,7 +8,7 @@ import { itemsForSlot } from '@/lib/catalog';
 import { errorText } from '@/lib/supabase';
 
 export const selectCls =
-  'h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-ring';
+  'h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground shadow-sm transition-colors hover:border-primary/50 hover:bg-accent/40 focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50';
 
 const MAX_RESULTS = 240;
 

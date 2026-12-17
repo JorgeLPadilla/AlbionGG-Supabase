@@ -1,102 +1,89 @@
-import { Globe, Lock, Pencil, Trash2, Users } from 'lucide-react';
+import { ChevronRight, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ItemIcon } from '@/components/builds/ItemIcon';
-import { RoleTag } from './RoleTag';
 import { contentLabel } from '@/lib/albion';
-import { ROLE_BY_ID, roleCounts, sortedEntries, totalPlayers } from '@/lib/compositions';
+import { MAX_COMP_ROLES, sortedEntries } from '@/lib/compositions';
 
-const MAX_ICONS = 10;
+const ICON = 34;
+const GAP = 2;
 
+// Tarjeta de composición como en el AlbionGG original: nombre, modo, roles y las armas en filas de 10.
 export function CompositionCard({ comp, states, showOwner, showVisibility, onOpen, onEdit, onDelete }) {
-  const entries = sortedEntries(comp);
-  const total = totalPlayers(entries);
+  const entries = sortedEntries(comp).slice(0, MAX_COMP_ROLES);
+  const weapons = entries.map((e) => {
+    const w = states?.[e.build_id]?.equipment.mainhand;
+    return { key: e.id, item: w?.item, enchantment: w?.enchantment ?? 0, name: w?.item?.name_es ?? e.builds?.name };
+  });
+  const rows = [weapons.slice(0, 10), weapons.slice(10, 20)].filter((r) => r.length);
 
   return (
     <div
       onClick={onOpen}
-      className="rounded-xl border border-border bg-card p-3 space-y-2.5 hover:border-primary/30 transition-colors cursor-pointer"
+      className="group w-full text-left rounded-xl border border-border bg-card p-4 transition-all duration-150 hover:border-primary/40 hover:-translate-y-px hover:shadow-lg hover:shadow-primary/5 space-y-3 cursor-pointer"
     >
-      <div className="flex items-start gap-2">
-        <div className="flex-1 min-w-0 space-y-1">
-          <span className="block font-semibold text-foreground text-sm leading-tight truncate">{comp.name}</span>
-          <div className="flex flex-wrap gap-1 items-center">
-            <Badge variant="secondary" className="text-xs">{contentLabel({ ...comp, party_size: null })}</Badge>
-            <Badge variant="outline" className="text-xs gap-1">
-              <Users className="h-3 w-3" />
-              {total}
-              {comp.party_size ? ` / ${comp.party_size}` : ''} jugadores
-            </Badge>
-            {showVisibility &&
-              (comp.is_public ? (
-                <Badge className="text-xs gap-1"><Globe className="h-3 w-3" />Pública</Badge>
-              ) : (
-                <Badge variant="outline" className="text-xs gap-1 text-muted-foreground"><Lock className="h-3 w-3" />Privada</Badge>
-              ))}
-            {showOwner && comp.profiles?.username && (
-              <span className="text-xs text-muted-foreground">por {comp.profiles.username}</span>
-            )}
-          </div>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex-1 min-w-0">
+          <span className="block font-semibold text-foreground truncate transition-colors group-hover:text-primary">{comp.name}</span>
+          {comp.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{comp.description}</p>}
         </div>
-        {(onEdit || onDelete) && (
-          <div className="flex gap-1 shrink-0">
-            {onEdit && (
-              <Button variant="ghost" size="icon" className="h-7 w-7" title="Editar" onClick={(e) => { e.stopPropagation(); onEdit(); }}>
-                <Pencil className="h-3.5 w-3.5" />
-              </Button>
-            )}
-            {onDelete && (
-              <Button
-                variant="ghost"
-                size="icon"
-                title="Eliminar"
-                className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
-                onClick={(e) => { e.stopPropagation(); onDelete(); }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            )}
-          </div>
+        <div className="flex items-center gap-0.5 shrink-0">
+          {onEdit && (
+            <Button variant="ghost" size="icon" className="h-7 w-7" title="Editar" onClick={(e) => { e.stopPropagation(); onEdit(); }}>
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          {onDelete && (
+            <Button
+              variant="ghost"
+              size="icon"
+              title="Eliminar"
+              className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
+              onClick={(e) => { e.stopPropagation(); onDelete(); }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          <ChevronRight className="h-4 w-4 text-muted-foreground ml-1 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 flex-wrap">
+        <Badge variant="secondary" className="text-xs">{contentLabel(comp)}</Badge>
+        <span className="text-xs text-muted-foreground">
+          {entries.length} {entries.length === 1 ? 'rol' : 'roles'}
+        </span>
+        {showVisibility &&
+          (comp.is_public ? (
+            <Badge className="text-xs gap-1"><Globe className="h-3 w-3" />Pública</Badge>
+          ) : (
+            <Badge variant="outline" className="text-xs gap-1 text-muted-foreground"><Lock className="h-3 w-3" />Privada</Badge>
+          ))}
+        {showOwner && comp.profiles?.username && (
+          <span className="text-xs text-muted-foreground">por {comp.profiles.username}</span>
         )}
       </div>
 
-      {entries.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {roleCounts(entries).map(({ role, count }) => (
-            <RoleTag key={role.id} role={role.id} count={count} size="sm" />
+      {rows.length > 0 ? (
+        <div className="space-y-0.5 overflow-x-auto">
+          {rows.map((row, i) => (
+            <div key={i} className="flex" style={{ width: 10 * ICON + 9 * GAP, gap: GAP }}>
+              {row.map((w) => (
+                <ItemIcon
+                  key={w.key}
+                  itemId={w.item?.id}
+                  slot="mainhand"
+                  tier={w.item?.tier}
+                  enchantment={w.enchantment}
+                  size={ICON}
+                  tooltip={w.name ?? 'Sin build'}
+                />
+              ))}
+            </div>
           ))}
         </div>
-      )}
-
-      {entries.length > 0 ? (
-        <div className="flex flex-wrap gap-[3px]">
-          {entries.slice(0, MAX_ICONS).map((e) => {
-            const weapon = states?.[e.build_id]?.equipment.mainhand;
-            const color = ROLE_BY_ID[e.role]?.color;
-            return (
-              <div key={e.id} className="relative">
-                <ItemIcon
-                  itemId={weapon?.item?.id}
-                  slot="mainhand"
-                  showTier={false}
-                  size={40}
-                  tooltip={e.builds?.name ?? 'Build eliminada'}
-                />
-                <span className="absolute inset-x-0 bottom-0 h-[3px] rounded-b" style={{ background: color }} />
-                {e.quantity > 1 && (
-                  <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-bold flex items-center justify-center leading-none">
-                    {e.quantity}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-          {entries.length > MAX_ICONS && (
-            <span className="h-10 px-2 flex items-center text-xs text-muted-foreground">+{entries.length - MAX_ICONS}</span>
-          )}
-        </div>
       ) : (
-        <p className="text-xs text-muted-foreground italic">Sin puestos todavía</p>
+        <p className="text-xs text-muted-foreground italic">Sin roles todavía</p>
       )}
     </div>
   );

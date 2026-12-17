@@ -137,3 +137,32 @@ select option {
 ::-webkit-scrollbar-thumb:hover {
   background: oklch(1 0 0 / 25%);
 }
+
+/* Tailwind v4 deja los botones con cursor de flecha: todo lo que se puede tocar muestra la mano. */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='checkbox'],
+  [role='option'],
+  [role='menuitem'],
+  select:not(:disabled),
+  label[for],
+  summary,
+  input[type='checkbox']:not(:disabled),
+  input[type='number']::-webkit-inner-spin-button {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* Filas de rol en composiciones: el borde toma el color del rol (--role) al pasar el mouse. */
+.role-row:hover {
+  border-color: color-mix(in oklab, var(--role) 60%, transparent);
+}
+.role-edit-row:focus-within {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--role) 50%, transparent);
+}

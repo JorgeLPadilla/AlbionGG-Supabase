@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Globe, Loader2, Plus, Trash2, Users } from 'lucide-react';
+import { ArrowDown, ArrowUp, Globe, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,7 @@ import { ItemIcon } from '@/components/builds/ItemIcon';
 import { selectCls } from '@/components/builds/ItemSelectorDialog';
 import { ContentTypeFields, partySizeError } from '@/components/builds/ContentTypeFields';
 import { ROLE_ICON } from './RoleTag';
-import { ROLES, ROLE_BY_ID, saveComposition, totalPlayers } from '@/lib/compositions';
+import { MAX_COMP_ROLES, ROLES, ROLE_BY_ID, saveComposition } from '@/lib/compositions';
 import { BUILD_SELECT, hydrate, toState } from '@/lib/builds';
 import { contentLabel } from '@/lib/albion';
 import { useAuth } from '@/lib/auth';
@@ -27,10 +27,10 @@ const EMPTY_META = {
 };
 
 let nextKey = 1;
-const newEntry = (role = 'dps_melee') => ({ key: nextKey++, role, build_id: '', quantity: 1, notes: '' });
+const newEntry = (role = 'dps_melee') => ({ key: nextKey++, role, build_id: '', notes: '' });
 
 // Crear o editar una composición.
-// initial: { id, meta, entries: [{ role, build_id, quantity, notes, builds }] } o null.
+// initial: { id, meta, entries: [{ role, build_id, notes, builds }] } o null.
 export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) {
   const { user } = useAuth();
   const [meta, setMeta] = useState(EMPTY_META);
@@ -45,7 +45,7 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
     setMeta(initial?.meta ?? EMPTY_META);
     setEntries(
       initial?.entries?.length
-        ? initial.entries.map((e) => ({ key: nextKey++, role: e.role, build_id: e.build_id ?? '', quantity: e.quantity, notes: e.notes ?? '' }))
+        ? initial.entries.map((e) => ({ key: nextKey++, role: e.role, build_id: e.build_id ?? '', notes: e.notes ?? '' }))
         : [newEntry('tank'), newEntry('healer'), newEntry('dps_melee')],
     );
 
@@ -72,8 +72,6 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const total = useMemo(() => totalPlayers(entries), [entries]);
-
   const update = (key, patch) => setEntries((list) => list.map((e) => (e.key === key ? { ...e, ...patch } : e)));
   const remove = (key) => setEntries((list) => list.filter((e) => e.key !== key));
   const move = (index, dir) =>
@@ -90,9 +88,7 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
     if (!meta.name.trim()) return toast.error('Ponle un nombre a la composición');
     const sizeError = partySizeError(meta);
     if (sizeError) return toast.error(sizeError);
-    if (entries.some((en) => !en.quantity || en.quantity < 1 || en.quantity > 300)) {
-      return toast.error('Cada puesto debe tener entre 1 y 300 jugadores');
-    }
+    if (entries.length > MAX_COMP_ROLES) return toast.error(`Máximo ${MAX_COMP_ROLES} roles por composición`);
     setSaving(true);
     try {
       const id = await saveComposition({ id: initial?.id, meta: { ...meta, name: meta.name.trim() }, entries });
@@ -105,8 +101,6 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
       setSaving(false);
     }
   }
-
-  const overTarget = meta.party_size && total > meta.party_size;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -149,16 +143,9 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
 
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <p className="text-sm font-semibold">Puestos</p>
-              <span
-                className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-1 rounded border ${
-                  overTarget ? 'border-destructive/50 text-destructive bg-destructive/10' : 'border-primary/30 text-primary bg-primary/10'
-                }`}
-              >
-                <Users className="h-3.5 w-3.5" />
-                {total}
-                {meta.party_size ? ` / ${meta.party_size}` : ''} jugadores
-              </span>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Roles ({entries.length}/{MAX_COMP_ROLES})
+              </p>
             </div>
 
             {builds && builds.length === 0 && (
@@ -176,8 +163,8 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
                 return (
                   <div
                     key={en.key}
-                    className="rounded-md border bg-card/50 p-2.5 flex items-center gap-2 flex-wrap"
-                    style={{ borderColor: `${role.color}55`, borderLeft: `3px solid ${role.color}` }}
+                    className="group rounded-md border bg-card/50 p-2.5 flex items-center gap-2 flex-wrap role-edit-row transition-colors hover:bg-card"
+                    style={{ borderColor: `${role.color}55`, borderLeft: `3px solid ${role.color}`, '--role': role.color }}
                   >
                     <ItemIcon itemId={weapon?.item?.id} slot="mainhand" showTier={false} size={40} />
 
@@ -211,17 +198,6 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
                       ))}
                     </select>
 
-                    <Input
-                      type="number"
-                      min={1}
-                      max={300}
-                      aria-label="Jugadores en este puesto"
-                      title="Jugadores en este puesto"
-                      className="w-16"
-                      value={en.quantity}
-                      onChange={(e) => update(en.key, { quantity: e.target.value ? Number(e.target.value) : '' })}
-                    />
-
                     <div className="flex items-center gap-0.5 shrink-0">
                       <Button type="button" variant="ghost" size="icon" className="h-7 w-7" title="Subir" onClick={() => move(i, -1)} disabled={i === 0}>
                         <ArrowUp className="h-3.5 w-3.5" />
@@ -241,7 +217,7 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
                         type="button"
                         variant="ghost"
                         size="icon"
-                        title="Quitar puesto"
+                        title="Quitar rol"
                         className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
                         onClick={() => remove(en.key)}
                       >
@@ -250,7 +226,7 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
                     </div>
 
                     <Input
-                      placeholder="Nota del puesto (opcional)..."
+                      placeholder="Instrucciones para este rol (opcional)..."
                       maxLength={500}
                       className="h-7 text-xs w-full"
                       value={en.notes}
@@ -261,10 +237,14 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
               })}
             </div>
 
-            <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setEntries((l) => [...l, newEntry()])}>
-              <Plus className="h-3.5 w-3.5" />
-              Agregar puesto
-            </Button>
+            {entries.length < MAX_COMP_ROLES ? (
+              <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setEntries((l) => [...l, newEntry()])}>
+                <Plus className="h-3.5 w-3.5" />
+                Añadir rol
+              </Button>
+            ) : (
+              <p className="text-xs text-muted-foreground">Límite de {MAX_COMP_ROLES} roles alcanzado</p>
+            )}
           </div>
 
           <DialogFooter>

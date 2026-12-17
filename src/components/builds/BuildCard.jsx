@@ -13,7 +13,7 @@ export function BuildCard({ build, equipment, loading, showOwner, showVisibility
   return (
     <div
       onClick={onPreview}
-      className="rounded-xl border border-border bg-card p-3 flex items-center gap-3 hover:border-primary/30 transition-colors cursor-pointer"
+      className="rounded-xl border border-border bg-card p-3 flex items-center gap-3 transition-all duration-150 hover:border-primary/40 hover:-translate-y-px hover:shadow-lg hover:shadow-primary/5 cursor-pointer"
     >
       <div className="grid grid-cols-4 gap-[3px] shrink-0">
         {CARD_SLOTS.map((slot) => {

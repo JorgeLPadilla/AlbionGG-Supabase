@@ -12,8 +12,8 @@ export const ROLE_ICON = {
   stopper: Ban,
 };
 
-// Etiqueta de color de un rol, como en el AlbionGG original. count = "×3" opcional.
-export function RoleTag({ role, count, size = 'md', className }) {
+// Etiqueta de color de un rol, como en el AlbionGG original.
+export function RoleTag({ role, size = 'md', className }) {
   const cfg = ROLE_BY_ID[role];
   if (!cfg) return null;
   const Icon = ROLE_ICON[role];
@@ -28,7 +28,6 @@ export function RoleTag({ role, count, size = 'md', className }) {
     >
       <Icon className={size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
       {cfg.label}
-      {count != null && <span className="opacity-80">×{count}</span>}
     </span>
   );
 }

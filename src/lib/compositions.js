@@ -21,7 +21,7 @@ const BUILD_FIELDS =
 export const COMP_SELECT =
   'id, owner_id, guild_id, name, description, content_type, content_variant, party_size, is_public, updated_at, ' +
   'profiles (username), ' +
-  `composition_entries (id, role, build_id, quantity, notes, sort_order, builds (${BUILD_FIELDS}))`;
+  `composition_entries (id, role, build_id, notes, sort_order, builds (${BUILD_FIELDS}))`;
 
 export function metaFromComposition(c) {
   return {
@@ -38,16 +38,8 @@ export function sortedEntries(c) {
   return [...(c.composition_entries ?? [])].sort((a, b) => a.sort_order - b.sort_order);
 }
 
-export function totalPlayers(entries) {
-  return entries.reduce((sum, e) => sum + (Number(e.quantity) || 0), 0);
-}
-
-// Jugadores por rol, en el orden de ROLES: [{ role, count }]
-export function roleCounts(entries) {
-  const counts = {};
-  for (const e of entries) counts[e.role] = (counts[e.role] ?? 0) + (Number(e.quantity) || 0);
-  return ROLES.filter((r) => counts[r.id]).map((r) => ({ role: r, count: counts[r.id] }));
-}
+// Máximo de puestos por composición, como en el AlbionGG original. Cada puesto es un jugador.
+export const MAX_COMP_ROLES = 20;
 
 // Carga del catálogo los ítems y hechizos de todas las builds de varias composiciones.
 // Devuelve { states: { build_id: { equipment, spells } }, spellOptions }.
@@ -65,7 +57,6 @@ export async function saveComposition({ id, meta, entries }) {
     entries: entries.map((e) => ({
       role: e.role,
       build_id: e.build_id || null,
-      quantity: e.quantity,
       notes: e.notes ?? '',
     })),
   };
