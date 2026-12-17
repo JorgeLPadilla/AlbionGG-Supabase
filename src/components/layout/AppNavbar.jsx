@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, Clock, Globe, LogIn, LogOut, Swords, User } from 'lucide-react';
+import { ChevronDown, Clock, Globe, LogIn, LogOut, Swords, User, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
@@ -28,12 +28,22 @@ export function AppNavbar() {
   const utcTime = useUtcClock();
 
   const navItems = [
-    ...(user ? [{ to: '/mis-builds', icon: Swords, label: 'Mis Builds' }] : []),
+    ...(user
+      ? [
+          { to: '/mis-builds', icon: Swords, label: 'Mis Builds' },
+          { to: '/composiciones', icon: Users, label: 'Mis Composiciones' },
+        ]
+      : []),
     { to: '/', icon: Globe, label: 'Builds públicas' },
+    { to: '/composiciones/publicas', icon: UsersRound, label: 'Composiciones públicas' },
   ];
 
-  const isActive = (to) => (to === '/' ? location.pathname === '/' : location.pathname.startsWith(to));
-  const active = navItems.find((item) => isActive(item.to)) ?? navItems[0];
+  // La sección activa es la de ruta más larga que coincida (/composiciones/publicas gana a /composiciones).
+  const matches = (to) =>
+    to === '/' ? location.pathname === '/' : location.pathname === to || location.pathname.startsWith(`${to}/`);
+  const activeItem = [...navItems].sort((a, b) => b.to.length - a.to.length).find((item) => matches(item.to));
+  const isActive = (to) => activeItem?.to === to;
+  const active = activeItem ?? navItems[0];
   const ActiveIcon = active.icon;
 
   useEffect(() => {
@@ -65,7 +75,7 @@ export function AppNavbar() {
           )}
         >
           <ActiveIcon className="h-4 w-4 shrink-0 text-primary" />
-          <span className="hidden sm:inline max-w-[140px] truncate">{active.label}</span>
+          <span className="hidden sm:inline max-w-[180px] truncate">{active.label}</span>
           <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform duration-150 shrink-0', open && 'rotate-180')} />
         </button>
 

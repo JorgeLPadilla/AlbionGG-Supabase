@@ -11,9 +11,9 @@ import { BuildCard } from '@/components/builds/BuildCard';
 import { BuildPreview } from '@/components/builds/BuildPreview';
 import { BuildFormDialog } from '@/components/builds/BuildFormDialog';
 import { selectCls } from '@/components/builds/ItemSelectorDialog';
-import { CONTENT_LABEL, CONTENT_TYPES, norm } from '@/lib/albion';
+import { CONTENT_BY_ID, CONTENT_TYPES, contentLabel, norm } from '@/lib/albion';
 import { useAuth } from '@/lib/auth';
-import { BUILD_SELECT, deleteBuild, hydrate, toState } from '@/lib/builds';
+import { BUILD_SELECT, deleteBuild, hydrate, metaFromBuild, toState } from '@/lib/builds';
 import { errorText, supabase } from '@/lib/supabase';
 
 export default function BuildsPage({ mode }) {
@@ -24,6 +24,7 @@ export default function BuildsPage({ mode }) {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [content, setContent] = useState('');
+  const [variant, setVariant] = useState('');
   const [preview, setPreview] = useState(null);
   const [editing, setEditing] = useState(null); // null = cerrado; {} = nueva; {...} = editar
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -71,19 +72,21 @@ export default function BuildsPage({ mode }) {
       );
     }
     if (content) list = list.filter((b) => b.content_type === content);
+    if (variant) list = list.filter((b) => b.content_variant === variant);
     return list;
-  }, [builds, search, content, states]);
+  }, [builds, search, content, variant, states]);
 
   const hasFilters = search || content;
   const clearFilters = () => {
     setSearch('');
     setContent('');
+    setVariant('');
   };
 
   const openEdit = (b) =>
     setEditing({
       id: b.id,
-      meta: { name: b.name, description: b.description ?? '', content_type: b.content_type, is_public: b.is_public },
+      meta: metaFromBuild(b),
       ...states[b.id],
       spellOptions: catalog.spellOptions,
     });
@@ -137,12 +140,27 @@ export default function BuildsPage({ mode }) {
             className="pl-8 w-full sm:w-48 h-8 text-sm"
           />
         </div>
-        <select value={content} onChange={(e) => setContent(e.target.value)} className={`${selectCls} h-8`}>
+        <select
+          value={content}
+          onChange={(e) => {
+            setContent(e.target.value);
+            setVariant('');
+          }}
+          className={`${selectCls} h-8`}
+        >
           <option value="">Todos los modos</option>
           {CONTENT_TYPES.map((c) => (
             <option key={c.id} value={c.id}>{c.label}</option>
           ))}
         </select>
+        {CONTENT_BY_ID[content]?.variants && (
+          <select value={variant} onChange={(e) => setVariant(e.target.value)} className={`${selectCls} h-8`}>
+            <option value="">Todos</option>
+            {CONTENT_BY_ID[content].variants.map((v) => (
+              <option key={v.id} value={v.id}>{v.label}</option>
+            ))}
+          </select>
+        )}
         {hasFilters && (
           <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground gap-1" onClick={clearFilters}>
             <X className="h-3 w-3" />
@@ -213,7 +231,7 @@ export default function BuildsPage({ mode }) {
             <DialogTitle className="flex items-center gap-2 flex-wrap text-base pr-6">{preview?.name}</DialogTitle>
             <DialogDescription asChild>
               <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                {preview && <Badge variant="secondary" className="text-xs">{CONTENT_LABEL[preview.content_type]}</Badge>}
+                {preview && <Badge variant="secondary" className="text-xs">{contentLabel(preview)}</Badge>}
                 {!mine && preview?.profiles?.username && (
                   <span className="text-xs text-muted-foreground">por {preview.profiles.username}</span>
                 )}

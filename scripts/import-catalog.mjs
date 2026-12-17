@@ -40,6 +40,8 @@ const SLOT_CATEGORY = {
 };
 const WEAPON_KEYS = { 1: 'Q', 2: 'W', 3: 'E' };
 const ARMOR_ACTIVE_KEY = { armor: 'R', head: 'D', shoes: 'F' };
+// Solo estas ranuras tienen hechizos que se eligen; capa, bolsa y montura no.
+const SPELL_SLOTS = new Set(['mainhand', 'head', 'armor', 'shoes']);
 
 // ---------------------------------------------------------------------------
 
@@ -152,6 +154,8 @@ function buildCatalog(dir) {
     if (!tierMatch || SLOT_CATEGORY[slot] !== it['@shopcategory']) continue;
     if (slot === 'food' && it['@shopsubcategory1'] !== 'food') continue;
     if (slot === 'potion' && it['@shopsubcategory1'] !== 'potions') continue;
+    // Capas decorativas y estandartes (categoría "other"): son apariencias, no tienen imagen
+    if (slot === 'cape' && it['@shopsubcategory1'] === 'other') continue;
 
     // Sin nombre traducido = ítem de depuración, prototipo o no publicado
     const names = itemNames.get(id);
@@ -181,6 +185,7 @@ function buildCatalog(dir) {
   const itemSpells = [];
   const usedSpells = new Set();
   for (const [baseId, it] of bestByBase) {
+    if (!SPELL_SLOTS.has(it.slot)) continue;
     let order = 0;
     const seen = new Set();
     for (const cs of craftSpells(it.id)) {
@@ -303,5 +308,23 @@ async function uploadToSupabase({ items, spells, itemSpells }) {
   const { error } = await db.from('item_spells').delete().neq('base_id', '');
   if (error) throw new Error(`item_spells (borrado): ${error.message}`);
   await upsert('item_spells', itemSpells, 'base_id,spell_key,spell_id');
+
+  // Ítems que ya no están en el catálogo (por ejemplo, capas decorativas de importaciones
+  // anteriores). Los que use alguna build se conservan para no romperla.
+  const keep = new Set(items.map((i) => i.id));
+  const stale = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error: e } = await db.from('items').select('id').range(from, from + 999);
+    if (e) throw new Error(`items (lectura): ${e.message}`);
+    stale.push(...data.map((r) => r.id).filter((id) => !keep.has(id)));
+    if (data.length < 1000) break;
+  }
+  let removed = 0;
+  for (const id of stale) {
+    const { error: e } = await db.from('items').delete().eq('id', id);
+    if (e) console.warn(`  ${id}: se conserva porque lo usa una build`);
+    else removed++;
+  }
+  console.log(`  items retirados: ${removed}`);
   console.log('Listo.');
 }

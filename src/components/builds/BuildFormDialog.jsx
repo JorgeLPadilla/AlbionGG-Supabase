@@ -8,13 +8,20 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { FormField } from '@/components/ui/form-field';
 import { EquipmentBuilder } from './EquipmentBuilder';
 import { SpellPanel } from './SpellPanel';
-import { selectCls } from './ItemSelectorDialog';
-import { CONTENT_TYPES, SLOT_SPELL_KEYS } from '@/lib/albion';
+import { ContentTypeFields, partySizeError } from './ContentTypeFields';
+import { SLOT_SPELL_KEYS } from '@/lib/albion';
 import { spellsForBase } from '@/lib/catalog';
 import { saveBuild } from '@/lib/builds';
 import { errorText } from '@/lib/supabase';
 
-const EMPTY_META = { name: '', description: '', content_type: 'general', is_public: false };
+const EMPTY_META = {
+  name: '',
+  description: '',
+  content_type: 'general',
+  content_variant: null,
+  party_size: null,
+  is_public: false,
+};
 
 // Crear o editar una build. initial: { id, meta, equipment, spells, spellOptions } o null.
 export function BuildFormDialog({ open, onOpenChange, initial, onSaved }) {
@@ -76,6 +83,8 @@ export function BuildFormDialog({ open, onOpenChange, initial, onSaved }) {
   async function submit(e) {
     e.preventDefault();
     if (!meta.name.trim()) return toast.error('Ponle un nombre a la build');
+    const sizeError = partySizeError(meta);
+    if (sizeError) return toast.error(sizeError);
     setSaving(true);
     try {
       const id = await saveBuild({ id: initial?.id, meta: { ...meta, name: meta.name.trim() }, equipment, spells });
@@ -106,15 +115,7 @@ export function BuildFormDialog({ open, onOpenChange, initial, onSaved }) {
               />
             </FormField>
             <FormField label="Tipo de contenido">
-              <select
-                value={meta.content_type}
-                onChange={(e) => setMeta({ ...meta, content_type: e.target.value })}
-                className={`${selectCls} w-full`}
-              >
-                {CONTENT_TYPES.map((c) => (
-                  <option key={c.id} value={c.id}>{c.label}</option>
-                ))}
-              </select>
+              <ContentTypeFields meta={meta} onChange={(patch) => setMeta({ ...meta, ...patch })} />
             </FormField>
             <FormField label="Notas (opcional)">
               <Input

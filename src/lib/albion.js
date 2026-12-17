@@ -30,34 +30,62 @@ export const SLOTS = [
 
 export const SLOT_LABEL = Object.fromEntries(SLOTS.map((s) => [s.id, s.label]));
 
-// Teclas de hechizo que tiene cada ranura (el resto de ranuras no tiene hechizos).
+// Teclas de hechizo que tiene cada ranura. Capa, bolsa, montura y consumibles no tienen
+// hechizos que se elijan.
 export const SLOT_SPELL_KEYS = {
   mainhand: ['Q', 'W', 'E', 'P'],
   head: ['D', 'P'],
   armor: ['R', 'P', 'P2'],
   shoes: ['F', 'P'],
-  cape: ['P'],
-  bag: ['P'],
-  mount: ['P', 'P2'],
 };
+
+// Ranuras con filtro de categoría en el selector, como en el AlbionGG original.
+export const SLOTS_WITH_CATEGORY = new Set(['mainhand', 'offhand', 'head', 'armor', 'shoes', 'mount']);
 
 // Orden y etiqueta corta de cada tecla, como en el AlbionGG original.
 export const SPELL_KEY_ORDER = ['Q', 'W', 'E', 'D', 'F', 'R', 'P', 'P2'];
 export const SPELL_KEY_SHORT = { P: 'Pas', P2: 'Sub' };
 
+// Modos de contenido. "variants" = submodo que se elige al lado (Mists solo/dúo, Hellgate
+// 1v1/2v2/5v5); "partySize" = se puede indicar la cantidad de jugadores (ZvZ).
+// Si cambias los ids, cambia también la regla de la BD (builds_content_type_check).
 export const CONTENT_TYPES = [
   { id: 'general', label: 'General' },
-  { id: 'zvz', label: 'ZvZ' },
-  { id: 'smallscale', label: 'Small scale' },
-  { id: 'ganking', label: 'Ganking' },
+  {
+    id: 'mists',
+    label: 'Mists',
+    variants: [
+      { id: 'solo', label: 'Solo' },
+      { id: 'duo', label: 'Dúo' },
+    ],
+  },
+  { id: 'zvz', label: 'ZvZ', partySize: true },
+  { id: 'avalon', label: 'Avalon' },
   { id: 'pve', label: 'PvE' },
-  { id: 'hellgate', label: 'Hellgate' },
-  { id: 'arena', label: 'Arena / Cristal' },
-  { id: 'corrupted', label: 'Mazmorra corrupta' },
-  { id: 'mists', label: 'Brumas' },
+  { id: 'arena', label: 'Arena / Crystal' },
+  {
+    id: 'hellgate',
+    label: 'Hellgate',
+    variants: [
+      { id: '1v1', label: '1v1' },
+      { id: '2v2', label: '2v2' },
+      { id: '5v5', label: '5v5' },
+    ],
+  },
+  { id: 'open_world', label: 'Open World' },
 ];
 
-export const CONTENT_LABEL = Object.fromEntries(CONTENT_TYPES.map((c) => [c.id, c.label]));
+export const CONTENT_BY_ID = Object.fromEntries(CONTENT_TYPES.map((c) => [c.id, c]));
+
+// "Hellgate 2v2", "Mists Solo", "ZvZ · 20 jugadores"
+export function contentLabel({ content_type, content_variant, party_size }) {
+  const type = CONTENT_BY_ID[content_type];
+  if (!type) return content_type;
+  const variant = type.variants?.find((v) => v.id === content_variant);
+  let text = variant ? `${type.label} ${variant.label}` : type.label;
+  if (party_size) text += ` · ${party_size} jugadores`;
+  return text;
+}
 
 // Nombres en español de las categorías del juego (shopsubcategory1).
 const CATEGORY_ES = {

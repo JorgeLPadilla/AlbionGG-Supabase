@@ -8,6 +8,9 @@ import BuildsPage from '@/pages/BuildsPage';
 import BuildDetailPage from '@/pages/BuildDetailPage';
 import LoginPage from '@/pages/LoginPage';
 import RegisterPage from '@/pages/RegisterPage';
+import CompositionsPage from '@/pages/CompositionsPage';
+import CompositionDetailPage from '@/pages/CompositionDetailPage';
+
 function PageLoader() {
   return (
     <div className="flex h-full items-center justify-center py-24">
@@ -42,7 +45,11 @@ export default function App() {
             <Route path="/mis-builds" element={<RequireUser><BuildsPage mode="mine" /></RequireUser>} />
             {/* Ruta de la versión anterior: ahora se crea desde "Mis Builds". */}
             <Route path="/builds/nueva" element={<Navigate to="/mis-builds?nueva=1" replace />} />
-            <Route path="/builds/:id" element={<BuildDetailPage />} />          </Route>
+            <Route path="/builds/:id" element={<BuildDetailPage />} />
+            <Route path="/composiciones" element={<RequireUser><CompositionsPage mode="mine" /></RequireUser>} />
+            <Route path="/composiciones/publicas" element={<CompositionsPage mode="public" />} />
+            <Route path="/composiciones/:id" element={<CompositionDetailPage />} />
+          </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>

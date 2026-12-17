@@ -25,6 +25,8 @@ export async function itemsForSlot(slot) {
         const best = new Map();
         for (const it of data) {
           itemCache.set(it.id, it);
+          // Capas decorativas y estandartes: son apariencias sin imagen, no se ofrecen.
+          if (it.slot === 'cape' && it.category === 'other') continue;
           if (!best.has(it.base_id)) best.set(it.base_id, it);
         }
         return [...best.values()].sort((a, b) => (a.name_es ?? '').localeCompare(b.name_es ?? '', 'es'));

@@ -7,9 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { BuildPreview } from '@/components/builds/BuildPreview';
 import { BuildFormDialog } from '@/components/builds/BuildFormDialog';
-import { CONTENT_LABEL } from '@/lib/albion';
+import { contentLabel } from '@/lib/albion';
 import { useAuth } from '@/lib/auth';
-import { BUILD_SELECT, hydrate, toState } from '@/lib/builds';
+import { BUILD_SELECT, hydrate, metaFromBuild, toState } from '@/lib/builds';
 import { errorText, supabase } from '@/lib/supabase';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -91,7 +91,7 @@ export default function BuildDetailPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="secondary" className="text-xs">{CONTENT_LABEL[data.build.content_type]}</Badge>
+              <Badge variant="secondary" className="text-xs">{contentLabel(data.build)}</Badge>
               {data.build.profiles?.username && (
                 <span className="text-xs text-muted-foreground">por {data.build.profiles.username}</span>
               )}
@@ -112,12 +112,7 @@ export default function BuildDetailPage() {
             editing
               ? {
                   id: data.build.id,
-                  meta: {
-                    name: data.build.name,
-                    description: data.build.description ?? '',
-                    content_type: data.build.content_type,
-                    is_public: data.build.is_public,
-                  },
+                  meta: metaFromBuild(data.build),
                   equipment: data.equipment,
                   spells: data.spells,
                   spellOptions: data.spellOptions,

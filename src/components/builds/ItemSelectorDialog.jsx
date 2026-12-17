@@ -3,7 +3,7 @@ import { Loader2, Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { ItemIcon } from './ItemIcon';
-import { SLOT_LABEL, norm, prettyCategory } from '@/lib/albion';
+import { SLOTS_WITH_CATEGORY, SLOT_LABEL, norm, prettyCategory } from '@/lib/albion';
 import { itemsForSlot } from '@/lib/catalog';
 import { errorText } from '@/lib/supabase';
 
@@ -79,7 +79,7 @@ export function ItemSelectorDialog({ open, onOpenChange, slot, selectedBaseId, o
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          {categories.length > 1 && (
+          {SLOTS_WITH_CATEGORY.has(slot) && categories.length > 1 && (
             <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${selectCls} w-full sm:w-48`}>
               <option value="">Todas las categorías</option>
               {categories.map((c) => (

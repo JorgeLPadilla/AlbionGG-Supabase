@@ -2,7 +2,7 @@ import { Globe, Lock, Pencil, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ItemIcon } from './ItemIcon';
-import { CONTENT_LABEL } from '@/lib/albion';
+import { contentLabel } from '@/lib/albion';
 
 // Fila 1: arma · casco · armadura · botas — Fila 2: segunda mano · capa · comida · poción
 const CARD_SLOTS = ['mainhand', 'head', 'armor', 'shoes', 'offhand', 'cape', 'food', 'potion'];
@@ -36,7 +36,7 @@ export function BuildCard({ build, equipment, loading, showOwner, showVisibility
       <div className="flex-1 min-w-0 space-y-1">
         <span className="block font-semibold text-foreground text-sm leading-tight truncate">{build.name}</span>
         <div className="flex flex-wrap gap-1">
-          <Badge variant="secondary" className="text-xs">{CONTENT_LABEL[build.content_type] ?? build.content_type}</Badge>
+          <Badge variant="secondary" className="text-xs">{contentLabel(build)}</Badge>
           {showVisibility &&
             (build.is_public ? (
               <Badge className="text-xs gap-1"><Globe className="h-3 w-3" />Pública</Badge>
