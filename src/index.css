@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+}
+
+:root {
+  --background: oklch(0.115 0.008 260);
+  --foreground: oklch(0.96 0.005 260);
+  --card: oklch(0.145 0.008 260);
+  --card-foreground: oklch(0.96 0.005 260);
+  --sidebar: oklch(0.09 0.006 260);
+  --primary: oklch(0.78 0.18 85);
+  --primary-foreground: oklch(0.12 0 0);
+  --secondary: oklch(0.22 0.01 260);
+  --secondary-foreground: oklch(0.96 0.005 260);
+  --muted: oklch(0.20 0.008 260);
+  --muted-foreground: oklch(0.55 0.01 260);
+  --accent: oklch(0.25 0.012 260);
+  --accent-foreground: oklch(0.96 0.005 260);
+  --destructive: oklch(0.62 0.22 27);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 6%);
+  --ring: oklch(0.78 0.18 85 / 40%);
+  --radius: 0.5rem;
+}
+
+* {
+  border-color: var(--border);
+  outline-color: var(--ring);
+}
+
+body {
+  background-color: #000;
+  color: var(--foreground);
+  font-family: system-ui, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  margin: 0;
+}
+
+/* ── RGB animated theme ─────────────────────────────────────────────────── */
+
+@property --hue {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@keyframes rgb-hue-cycle {
+  from { --hue: 0 }
+  to   { --hue: 360 }
+}
+
+[data-theme="rgb"] {
+  --primary: oklch(0.72 0.28 var(--hue));
+  --primary-foreground: oklch(0.08 0 0);
+  --ring: oklch(0.72 0.28 var(--hue) / 40%);
+  animation: rgb-hue-cycle 6s linear infinite;
+}
+
+/* ── Themes — solo cambia el color primario (acento de las estrellas) ───── */
+
+[data-theme="purple"] {
+  --primary: oklch(0.72 0.26 300);
+  --primary-foreground: oklch(0.98 0 0);
+  --ring: oklch(0.72 0.26 300 / 40%);
+}
+
+[data-theme="blue"] {
+  --primary: oklch(0.65 0.22 240);
+  --primary-foreground: oklch(0.98 0 0);
+  --ring: oklch(0.65 0.22 240 / 40%);
+}
+
+[data-theme="orange"] {
+  --primary: oklch(0.72 0.22 50);
+  --primary-foreground: oklch(0.1 0.01 50);
+  --ring: oklch(0.72 0.22 50 / 40%);
+}
+
+[data-theme="white"] {
+  --primary: oklch(0.92 0.006 260);
+  --primary-foreground: oklch(0.1 0 0);
+  --ring: oklch(0.92 0.006 260 / 40%);
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0px 1000px oklch(0.20 0.008 260) inset;
+  -webkit-text-fill-color: oklch(0.96 0.005 260);
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+select {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+select option {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--sidebar);
+}
+::-webkit-scrollbar-thumb {
+  background: oklch(1 0 0 / 15%);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: oklch(1 0 0 / 25%);
+}

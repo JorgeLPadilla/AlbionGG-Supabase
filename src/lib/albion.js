@@ -2,27 +2,30 @@
 
 const RENDER = 'https://render.albiononline.com/v1';
 
+// Siempre en calidad 4 (Excelente): es el marco con el que se muestran los ítems en las builds.
+export const ICON_QUALITY = 4;
+
 export function itemImage(itemId, enchantment = 0, size = 128) {
   const ench = enchantment > 0 ? `@${enchantment}` : '';
-  return `${RENDER}/item/${encodeURIComponent(itemId + ench)}.png?size=${size}&quality=1`;
+  return `${RENDER}/item/${encodeURIComponent(itemId + ench)}.png?size=${size}&quality=${ICON_QUALITY}`;
 }
 
 export function spellImage(spellId, size = 64) {
   return `${RENDER}/spell/${encodeURIComponent(spellId)}.png?size=${size}`;
 }
 
-// Ranuras del personaje, en el orden de la cuadrícula del inventario del juego.
+// Ranuras del personaje, en el orden del editor.
 export const SLOTS = [
-  { id: 'bag', label: 'Bolsa' },
-  { id: 'head', label: 'Cabeza' },
-  { id: 'cape', label: 'Capa' },
   { id: 'mainhand', label: 'Arma' },
-  { id: 'armor', label: 'Pecho' },
-  { id: 'offhand', label: 'Mano secundaria' },
-  { id: 'potion', label: 'Poción' },
-  { id: 'shoes', label: 'Zapatos' },
-  { id: 'food', label: 'Comida' },
+  { id: 'offhand', label: 'Segunda Mano' },
+  { id: 'head', label: 'Casco' },
+  { id: 'armor', label: 'Armadura' },
+  { id: 'shoes', label: 'Botas' },
+  { id: 'cape', label: 'Capa' },
+  { id: 'bag', label: 'Bolsa' },
   { id: 'mount', label: 'Montura' },
+  { id: 'food', label: 'Comida' },
+  { id: 'potion', label: 'Poción' },
 ];
 
 export const SLOT_LABEL = Object.fromEntries(SLOTS.map((s) => [s.id, s.label]));
@@ -30,15 +33,17 @@ export const SLOT_LABEL = Object.fromEntries(SLOTS.map((s) => [s.id, s.label]));
 // Teclas de hechizo que tiene cada ranura (el resto de ranuras no tiene hechizos).
 export const SLOT_SPELL_KEYS = {
   mainhand: ['Q', 'W', 'E', 'P'],
-  armor: ['R', 'P', 'P2'],
   head: ['D', 'P'],
+  armor: ['R', 'P', 'P2'],
   shoes: ['F', 'P'],
   cape: ['P'],
   bag: ['P'],
   mount: ['P', 'P2'],
 };
 
-export const SPELL_KEY_LABEL = { P: 'Pasiva', P2: 'Pasiva 2' };
+// Orden y etiqueta corta de cada tecla, como en el AlbionGG original.
+export const SPELL_KEY_ORDER = ['Q', 'W', 'E', 'D', 'F', 'R', 'P', 'P2'];
+export const SPELL_KEY_SHORT = { P: 'Pas', P2: 'Sub' };
 
 export const CONTENT_TYPES = [
   { id: 'general', label: 'General' },
@@ -53,13 +58,6 @@ export const CONTENT_TYPES = [
 ];
 
 export const CONTENT_LABEL = Object.fromEntries(CONTENT_TYPES.map((c) => [c.id, c.label]));
-
-// Las monturas y consumibles se eligen por tier exacto; el equipo por defecto en T8.
-export const DEFAULT_TIER = {
-  mount: 'all',
-  food: 'all',
-  potion: 'all',
-};
 
 // Nombres en español de las categorías del juego (shopsubcategory1).
 const CATEGORY_ES = {
@@ -111,7 +109,9 @@ export function prettyCategory(category) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-// Busca la variante del mismo ítem en otro tier (T8_MAIN_SWORD → T6_MAIN_SWORD).
-export function itemIdForTier(item, tier) {
-  return `T${tier}_${item.base_id}`;
-}
+// Para buscar sin importar acentos ni mayúsculas.
+export const norm = (str) =>
+  (str ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();

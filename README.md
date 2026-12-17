@@ -56,7 +56,12 @@ Abre http://localhost:5174.
 | Esquema, seguridad y reglas | `supabase/migrations/20261216000000_init.sql` |
 | Importador del catálogo | `scripts/import-catalog.mjs` |
 | Ranuras, teclas de hechizo, URLs de imágenes | `src/lib/albion.js` |
-| Editor de builds | `src/pages/BuildEditor.jsx`, `src/components/ItemPicker.jsx` |
+| Páginas (builds públicas, mis builds, enlace de una build, login) | `src/pages/` |
+| Editor, selector de ítems, hechizos y vista previa | `src/components/builds/` |
+| Tema (Tailwind, estrellas, colores), igual al AlbionGG original | `src/index.css`, `src/components/ui/` |
+
+En el editor no se elige tier: cada ítem se ofrece una sola vez, en su tier más alto (T8 o el máximo
+que exista), y los iconos se piden siempre en calidad 4.
 
 Las builds se guardan solo con la función `save_build()` de la base de datos, que valida en una sola
 transacción:
