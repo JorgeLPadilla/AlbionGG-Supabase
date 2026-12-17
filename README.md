@@ -1,0 +1,92 @@
+# AlbionGG Builds (Supabase)
+
+Creador de builds de Albion Online. No necesita backend propio:
+
+- **Catálogo** (ítems, hechizos y qué hechizos lleva cada ítem): datos oficiales del juego de
+  [ao-data/ao-bin-dumps](https://github.com/ao-data/ao-bin-dumps), importados a Supabase con un script.
+- **Imágenes**: servicio oficial `render.albiononline.com` (no se guarda ninguna imagen).
+- **Usuarios y builds**: Supabase (Auth + Postgres con Row Level Security).
+- **Frontend**: React + Vite.
+
+## Puesta en marcha
+
+### 1. Crear el proyecto en Supabase
+
+En [supabase.com/dashboard](https://supabase.com/dashboard) → **New project** (el plan gratuito permite
+2 proyectos activos). Cuando termine de crearse:
+
+1. **SQL Editor** → pega el contenido de `supabase/migrations/20261216000000_init.sql` → **Run**.
+2. **Project Settings → API**: copia la URL, la llave pública (`anon` / `publishable`) y la secreta
+   (`service_role` / `secret`).
+
+### 2. Configurar `.env`
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Rellena `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` y `SUPABASE_SECRET_KEY`.
+La llave secreta solo la usa el importador; nunca le pongas el prefijo `VITE_`.
+
+### 3. Instalar e importar el catálogo
+
+```powershell
+npm install
+npm run import
+```
+
+Descarga ~150 MB de datos a `.cache/` (solo la primera vez) y sube unos 1 450 ítems y 350 hechizos.
+Después de un parche del juego: `npm run import -- --refresh`.
+
+Si prefieres no usar la llave secreta: `npm run import -- --sql catalogo.sql` genera un archivo que
+puedes pegar en el SQL Editor.
+
+### 4. Arrancar
+
+```powershell
+npm run dev
+```
+
+Abre http://localhost:5174.
+
+## Cómo funciona
+
+| Pieza | Dónde |
+|---|---|
+| Esquema, seguridad y reglas | `supabase/migrations/20261216000000_init.sql` |
+| Importador del catálogo | `scripts/import-catalog.mjs` |
+| Ranuras, teclas de hechizo, URLs de imágenes | `src/lib/albion.js` |
+| Editor de builds | `src/pages/BuildEditor.jsx`, `src/components/ItemPicker.jsx` |
+
+Las builds se guardan solo con la función `save_build()` de la base de datos, que valida en una sola
+transacción:
+
+- que cada ítem exista y vaya en esa ranura;
+- que el encantamiento no pase del máximo del ítem;
+- que un arma a dos manos no lleve mano secundaria;
+- que cada hechizo pertenezca a ese ítem y vaya en su tecla (Q/W/E del arma, R del pecho, D de la
+  cabeza, F de los zapatos, pasivas P y P2).
+
+Row Level Security: las builds públicas las ve cualquiera, las privadas solo su dueño, y solo el
+dueño puede editarlas o borrarlas. El catálogo es de solo lectura para la app.
+
+## Autenticación
+
+- **Correo y contraseña** funcionan sin configurar nada. Supabase manda el correo de confirmación,
+  pero su servidor de correo gratuito tiene un límite bajo por hora; para producción configura un
+  SMTP propio en **Authentication → Emails → SMTP Settings**, o desactiva la confirmación en
+  **Authentication → Sign In / Providers → Email** mientras desarrollas.
+- **Discord**: actívalo en **Authentication → Sign In / Providers → Discord** con el Client ID y
+  Secret de tu aplicación de Discord, y agrega la URL de callback que te muestra Supabase en el
+  portal de desarrolladores de Discord.
+- En **Authentication → URL Configuration** agrega `http://localhost:5174` (y tu dominio cuando
+  publiques) a las URLs de redirección.
+
+## Respaldos
+
+El plan gratuito de Supabase no guarda respaldos que puedas descargar. Haz uno de vez en cuando con
+la cadena de conexión de **Project Settings → Database**:
+
+```powershell
+pg_dump "postgresql://postgres.[proyecto]:[contraseña]@[host]:5432/postgres" --schema=public -Fc -f respaldo.dump
+```
