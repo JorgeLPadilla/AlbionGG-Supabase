@@ -54,7 +54,8 @@ export default function BuildEditor() {
       .from('builds')
       .select(
         'id, owner_id, name, description, content_type, is_public, profiles (username), ' +
-          'build_items (slot, item_id, enchantment), build_spells (slot, spell_key, spell_id)',
+          'build_items!build_items_build_id_fkey (slot, item_id, enchantment), ' +
+          'build_spells (slot, spell_key, spell_id)',
       )
       .eq('id', id)
       .maybeSingle()

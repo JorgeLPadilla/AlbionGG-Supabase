@@ -17,7 +17,12 @@ export default function BuildList({ mode }) {
     setBuilds(null);
     let query = supabase
       .from('builds')
-      .select('id, name, content_type, is_public, updated_at, profiles (username), build_items (slot, item_id, enchantment)')
+      // "!build_items_build_id_fkey": hay dos caminos de builds a build_items (directo y vía
+      // build_spells) y PostgREST necesita saber cuál usar.
+      .select(
+        'id, name, content_type, is_public, updated_at, profiles (username), ' +
+          'build_items!build_items_build_id_fkey (slot, item_id, enchantment)',
+      )
       .order('updated_at', { ascending: false })
       .limit(100);
     query = mode === 'mine' ? query.eq('owner_id', user.id) : query.eq('is_public', true);
