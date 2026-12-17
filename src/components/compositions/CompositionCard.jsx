@@ -1,4 +1,4 @@
-import { ChevronRight, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
+import { ChevronRight, Globe, Lock, Pencil, Shield, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ItemIcon } from '@/components/builds/ItemIcon';
@@ -9,7 +9,7 @@ const ICON = 34;
 const GAP = 2;
 
 // Tarjeta de composición como en el AlbionGG original: nombre, modo, roles y las armas en filas de 10.
-export function CompositionCard({ comp, states, showOwner, showVisibility, onOpen, onEdit, onDelete }) {
+export function CompositionCard({ comp, states, showOwner, showVisibility, showGuild, onOpen, onEdit, onDelete }) {
   const entries = sortedEntries(comp).slice(0, MAX_COMP_ROLES);
   const weapons = entries.map((e) => {
     const w = states?.[e.build_id]?.equipment.mainhand;
@@ -50,6 +50,12 @@ export function CompositionCard({ comp, states, showOwner, showVisibility, onOpe
 
       <div className="flex items-center gap-2 flex-wrap">
         <Badge variant="secondary" className="text-xs">{contentLabel(comp)}</Badge>
+        {showGuild && comp.guilds && (
+          <Badge variant="outline" className="text-xs gap-1 border-primary/30 text-primary" title={comp.guilds.name}>
+            <Shield className="h-3 w-3" />
+            {comp.guilds.tag || comp.guilds.name}
+          </Badge>
+        )}
         <span className="text-xs text-muted-foreground">
           {entries.length} {entries.length === 1 ? 'rol' : 'roles'}
         </span>

@@ -15,12 +15,12 @@ export const ROLES = [
 export const ROLE_BY_ID = Object.fromEntries(ROLES.map((r) => [r.id, r]));
 
 const BUILD_FIELDS =
-  'id, owner_id, name, description, is_public, content_type, content_variant, party_size, profiles (username), ' +
+  'id, owner_id, guild_id, name, description, is_public, content_type, content_variant, party_size, profiles (username), ' +
   'build_items!build_items_build_id_fkey (slot, item_id, enchantment), build_spells (slot, spell_key, spell_id)';
 
 export const COMP_SELECT =
   'id, owner_id, guild_id, name, description, content_type, content_variant, party_size, is_public, updated_at, ' +
-  'profiles (username), ' +
+  'profiles (username), guilds (id, name, tag), ' +
   `composition_entries (id, role, build_id, notes, sort_order, builds (${BUILD_FIELDS}))`;
 
 export function metaFromComposition(c) {
@@ -31,6 +31,7 @@ export function metaFromComposition(c) {
     content_variant: c.content_variant ?? null,
     party_size: c.party_size ?? null,
     is_public: c.is_public,
+    guild_id: c.guild_id ?? null,
   };
 }
 

@@ -6,8 +6,8 @@ import { SLOT_SPELL_KEYS } from './albion';
 // "!build_items_build_id_fkey": hay dos caminos de builds a build_items (directo y vía
 // build_spells) y PostgREST necesita saber cuál usar.
 export const BUILD_SELECT =
-  'id, owner_id, name, description, content_type, content_variant, party_size, is_public, updated_at, ' +
-  'profiles (username), ' +
+  'id, owner_id, guild_id, name, description, content_type, content_variant, party_size, is_public, updated_at, ' +
+  'profiles (username), guilds (id, name, tag), ' +
   'build_items!build_items_build_id_fkey (slot, item_id, enchantment), ' +
   'build_spells (slot, spell_key, spell_id)';
 
@@ -20,6 +20,7 @@ export function metaFromBuild(b) {
     content_variant: b.content_variant ?? null,
     party_size: b.party_size ?? null,
     is_public: b.is_public,
+    guild_id: b.guild_id ?? null,
   };
 }
 

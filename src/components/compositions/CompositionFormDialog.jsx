@@ -16,6 +16,8 @@ import { BUILD_SELECT, hydrate, toState } from '@/lib/builds';
 import { contentLabel } from '@/lib/albion';
 import { useAuth } from '@/lib/auth';
 import { errorText, supabase } from '@/lib/supabase';
+import { useMyGuilds } from '@/lib/guilds';
+import { OwnerField } from '@/components/guilds/OwnerField';
 
 const EMPTY_META = {
   name: '',
@@ -24,6 +26,7 @@ const EMPTY_META = {
   content_variant: null,
   party_size: null,
   is_public: false,
+  guild_id: null,
 };
 
 let nextKey = 1;
@@ -31,8 +34,11 @@ const newEntry = (role = 'dps_melee') => ({ key: nextKey++, role, build_id: '', 
 
 // Crear o editar una composición.
 // initial: { id, meta, entries: [{ role, build_id, notes, builds }] } o null.
-export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) {
+// defaultGuildId: gremio preseleccionado al crear desde la página del gremio.
+export function CompositionFormDialog({ open, onOpenChange, initial, onSaved, defaultGuildId = null }) {
   const { user } = useAuth();
+  const { managed } = useMyGuilds();
+  const managedKey = managed.map((g) => g.id).join(',');
   const [meta, setMeta] = useState(EMPTY_META);
   const [entries, setEntries] = useState([]);
   const [builds, setBuilds] = useState(null); // builds que se pueden elegir
@@ -42,21 +48,25 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
   // Se rellena solo al abrir, para no perder lo que se está editando si el padre se repinta.
   useEffect(() => {
     if (!open) return;
-    setMeta(initial?.meta ?? EMPTY_META);
+    setMeta(initial?.meta ?? { ...EMPTY_META, guild_id: defaultGuildId });
     setEntries(
       initial?.entries?.length
         ? initial.entries.map((e) => ({ key: nextKey++, role: e.role, build_id: e.build_id ?? '', notes: e.notes ?? '' }))
         : [newEntry('tank'), newEntry('healer'), newEntry('dps_melee')],
     );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
-    // Tus builds, más las de otros que ya estén en la composición.
+  // Builds elegibles: las tuyas, las de los gremios que administras y las que ya estén en la composición.
+  useEffect(() => {
+    if (!open) return;
     let cancelled = false;
     setBuilds(null);
     (async () => {
       const { data, error } = await supabase
         .from('builds')
         .select(BUILD_SELECT)
-        .eq('owner_id', user.id)
+        .or(managedKey ? `owner_id.eq.${user.id},guild_id.in.(${managedKey})` : `owner_id.eq.${user.id}`)
         .order('name');
       if (error) return toast.error(errorText(error));
       const others = (initial?.entries ?? []).map((e) => e.builds).filter((b) => b && b.owner_id !== user.id);
@@ -70,7 +80,22 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, managedKey]);
+
+  // Una build de gremio solo puede ir en composiciones de ese gremio; las personales, en cualquiera.
+  const allowed = (b) => (b.guild_id ? b.guild_id === meta.guild_id : true);
+  const options = builds?.filter(allowed) ?? null;
+
+  const changeOwner = (guild_id) => {
+    setMeta((m) => ({ ...m, guild_id }));
+    const byId = Object.fromEntries((builds ?? []).map((b) => [b.id, b]));
+    setEntries((list) =>
+      list.map((e) => {
+        const b = byId[e.build_id];
+        return b?.guild_id && b.guild_id !== guild_id ? { ...e, build_id: '' } : e;
+      }),
+    );
+  };
 
   const update = (key, patch) => setEntries((list) => list.map((e) => (e.key === key ? { ...e, ...patch } : e)));
   const remove = (key) => setEntries((list) => list.filter((e) => e.key !== key));
@@ -121,6 +146,11 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
             <FormField label="Tipo de contenido">
               <ContentTypeFields meta={meta} onChange={(patch) => setMeta({ ...meta, ...patch })} />
             </FormField>
+            {(managed.length > 0 || meta.guild_id) && (
+              <FormField label="Organización" className="col-span-full">
+                <OwnerField guilds={managed} value={meta.guild_id} onChange={changeOwner} />
+              </FormField>
+            )}
             <FormField label="Notas (opcional)">
               <Input
                 placeholder="Estrategia, llamadas..."
@@ -191,7 +221,7 @@ export function CompositionFormDialog({ open, onOpenChange, initial, onSaved }) 
                       disabled={!builds}
                     >
                       <option value="">{builds ? '— Sin build —' : 'Cargando builds…'}</option>
-                      {builds?.map((b) => (
+                      {options?.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.name} · {contentLabel(b)}
                         </option>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, Clock, Globe, LogIn, LogOut, Swords, User, Users, UsersRound } from 'lucide-react';
+import { ChevronDown, Clock, Globe, LogIn, LogOut, Shield, Swords, User, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
@@ -32,6 +32,7 @@ export function AppNavbar() {
       ? [
           { to: '/mis-builds', icon: Swords, label: 'Mis Builds' },
           { to: '/composiciones', icon: Users, label: 'Mis Composiciones' },
+          { to: '/gremios', icon: Shield, label: 'Mis Gremios' },
         ]
       : []),
     { to: '/', icon: Globe, label: 'Builds públicas' },

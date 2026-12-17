@@ -9,6 +9,7 @@ import { BuildPreview } from '@/components/builds/BuildPreview';
 import { BuildFormDialog } from '@/components/builds/BuildFormDialog';
 import { contentLabel } from '@/lib/albion';
 import { useAuth } from '@/lib/auth';
+import { canManageGuild, useMyGuilds } from '@/lib/guilds';
 import { BUILD_SELECT, hydrate, metaFromBuild, toState } from '@/lib/builds';
 import { errorText, supabase } from '@/lib/supabase';
 
@@ -18,6 +19,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function BuildDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
+  const { roleIn } = useMyGuilds();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -42,7 +44,10 @@ export default function BuildDetailPage() {
     load();
   }, [load]);
 
-  const isOwner = user && data?.build.owner_id === user.id;
+  // Edita su dueño o, si es del gremio, sus líderes y oficiales.
+  const build = data?.build;
+  const isOwner =
+    !!user && !!build && (build.owner_id === user.id || (!!build.guild_id && canManageGuild(roleIn(build.guild_id))));
 
   return (
     <div className="p-4 sm:p-8 space-y-4 max-w-3xl mx-auto">

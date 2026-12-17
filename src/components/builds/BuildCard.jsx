@@ -1,4 +1,4 @@
-import { Globe, Lock, Pencil, Trash2 } from 'lucide-react';
+import { Globe, Lock, Pencil, Shield, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ItemIcon } from './ItemIcon';
@@ -7,7 +7,7 @@ import { contentLabel } from '@/lib/albion';
 // Fila 1: arma · casco · armadura · botas — Fila 2: segunda mano · capa · comida · poción
 const CARD_SLOTS = ['mainhand', 'head', 'armor', 'shoes', 'offhand', 'cape', 'food', 'potion'];
 
-export function BuildCard({ build, equipment, loading, showOwner, showVisibility, onPreview, onEdit, onDelete }) {
+export function BuildCard({ build, equipment, loading, showOwner, showVisibility, showGuild, onPreview, onEdit, onDelete }) {
   const twoHanded = Boolean(equipment?.mainhand?.item?.two_handed);
 
   return (
@@ -37,6 +37,12 @@ export function BuildCard({ build, equipment, loading, showOwner, showVisibility
         <span className="block font-semibold text-foreground text-sm leading-tight truncate">{build.name}</span>
         <div className="flex flex-wrap gap-1">
           <Badge variant="secondary" className="text-xs">{contentLabel(build)}</Badge>
+          {showGuild && build.guilds && (
+            <Badge variant="outline" className="text-xs gap-1 border-primary/30 text-primary" title={build.guilds.name}>
+              <Shield className="h-3 w-3" />
+              {build.guilds.tag || build.guilds.name}
+            </Badge>
+          )}
           {showVisibility &&
             (build.is_public ? (
               <Badge className="text-xs gap-1"><Globe className="h-3 w-3" />Pública</Badge>

@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { ThemeProvider } from '@/contexts/ThemeContext';
@@ -10,6 +10,12 @@ import LoginPage from '@/pages/LoginPage';
 import RegisterPage from '@/pages/RegisterPage';
 import CompositionsPage from '@/pages/CompositionsPage';
 import CompositionDetailPage from '@/pages/CompositionDetailPage';
+import GuildsPage from '@/pages/GuildsPage';
+import GuildDetailPage from '@/pages/GuildDetailPage';
+import JoinGuildPage from '@/pages/JoinGuildPage';
+
+// Página a la que volver después de iniciar sesión (p. ej. un enlace de invitación).
+const AFTER_LOGIN = 'albion-after-login';
 
 function PageLoader() {
   return (
@@ -21,14 +27,20 @@ function PageLoader() {
 
 function RequireUser({ children }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
   if (loading) return <PageLoader />;
-  return user ? children : <Navigate to="/login" replace />;
+  if (user) return children;
+  sessionStorage.setItem(AFTER_LOGIN, location.pathname + location.search);
+  return <Navigate to="/login" replace />;
 }
 
 function GuestOnly({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <PageLoader />;
-  return user ? <Navigate to="/mis-builds" replace /> : children;
+  if (!user) return children;
+  const next = sessionStorage.getItem(AFTER_LOGIN);
+  sessionStorage.removeItem(AFTER_LOGIN);
+  return <Navigate to={next || '/mis-builds'} replace />;
 }
 
 export default function App() {
@@ -49,6 +61,9 @@ export default function App() {
             <Route path="/composiciones" element={<RequireUser><CompositionsPage mode="mine" /></RequireUser>} />
             <Route path="/composiciones/publicas" element={<CompositionsPage mode="public" />} />
             <Route path="/composiciones/:id" element={<CompositionDetailPage />} />
+            <Route path="/gremios" element={<RequireUser><GuildsPage /></RequireUser>} />
+            <Route path="/gremios/:id" element={<RequireUser><GuildDetailPage /></RequireUser>} />
+            <Route path="/unirse/:code" element={<RequireUser><JoinGuildPage /></RequireUser>} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

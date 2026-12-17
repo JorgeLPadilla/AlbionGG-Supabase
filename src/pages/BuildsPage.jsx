@@ -16,8 +16,11 @@ import { useAuth } from '@/lib/auth';
 import { BUILD_SELECT, deleteBuild, hydrate, metaFromBuild, toState } from '@/lib/builds';
 import { errorText, supabase } from '@/lib/supabase';
 
-export default function BuildsPage({ mode }) {
+// mode: 'mine' (mis builds), 'public' (públicas) o 'guild' (las de un gremio; embedded dentro de su página).
+export default function BuildsPage({ mode, guildId, canManage = false, embedded = false }) {
   const mine = mode === 'mine';
+  const guild = mode === 'guild';
+  const editable = mine || (guild && canManage);
   const { user } = useAuth();
   const [builds, setBuilds] = useState(null);
   const [catalog, setCatalog] = useState({ items: {}, spellOptions: {} });
@@ -33,16 +36,16 @@ export default function BuildsPage({ mode }) {
 
   // /mis-builds?nueva=1 abre directamente la ventana de nueva build.
   useEffect(() => {
-    if (mine && searchParams.get('nueva')) {
+    if (mine && !embedded && searchParams.get('nueva')) {
       setEditing({});
       setSearchParams({}, { replace: true });
     }
-  }, [mine, searchParams, setSearchParams]);
+  }, [mine, embedded, searchParams, setSearchParams]);
 
   const load = useCallback(async () => {
     setError('');
     let query = supabase.from('builds').select(BUILD_SELECT).order('updated_at', { ascending: false }).limit(200);
-    query = mine ? query.eq('owner_id', user.id) : query.eq('is_public', true);
+    query = mine ? query.eq('owner_id', user.id) : guild ? query.eq('guild_id', guildId) : query.eq('is_public', true);
     const { data, error: err } = await query;
     if (err) return setError(errorText(err));
     setBuilds(data);
@@ -51,7 +54,7 @@ export default function BuildsPage({ mode }) {
     } catch (e) {
       setError(errorText(e));
     }
-  }, [mine, user]);
+  }, [mine, guild, guildId, user]);
 
   useEffect(() => {
     setBuilds(null);
@@ -113,7 +116,8 @@ export default function BuildsPage({ mode }) {
   const loading = builds === null && !error;
 
   return (
-    <div className="p-4 sm:p-8 space-y-6">
+    <div className={embedded ? 'space-y-4' : 'p-4 sm:p-8 space-y-6'}>
+      {!embedded && (
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">{mine ? 'Mis Builds' : 'Builds públicas'}</h1>
@@ -128,6 +132,7 @@ export default function BuildsPage({ mode }) {
           </Button>
         )}
       </div>
+      )}
 
       {/* Filtros */}
       <div className="flex flex-wrap gap-3 items-center">
@@ -172,6 +177,12 @@ export default function BuildsPage({ mode }) {
             {filtered.length} {filtered.length === 1 ? 'build' : 'builds'}
           </span>
         )}
+        {embedded && editable && (
+          <Button size="sm" onClick={() => setEditing({})} className="gap-1.5">
+            <Plus className="h-4 w-4" />
+            Nueva Build
+          </Button>
+        )}
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
@@ -186,9 +197,13 @@ export default function BuildsPage({ mode }) {
         <div className="flex flex-col items-center justify-center py-20 gap-3">
           <BookOpen className="h-10 w-10 text-muted-foreground/40" />
           <p className="text-muted-foreground">
-            {mine ? 'Aún no tienes builds personales' : 'Todavía nadie ha publicado builds'}
+            {mine
+              ? 'Aún no tienes builds personales'
+              : guild
+                ? 'El gremio aún no tiene builds'
+                : 'Todavía nadie ha publicado builds'}
           </p>
-          {mine ? (
+          {editable ? (
             <Button variant="outline" onClick={() => setEditing({})}>Crear la primera</Button>
           ) : (
             !user && (
@@ -215,10 +230,11 @@ export default function BuildsPage({ mode }) {
               build={b}
               equipment={states[b.id]?.equipment}
               showOwner={!mine}
-              showVisibility={mine}
+              showVisibility={mine || guild}
+              showGuild={!guild}
               onPreview={() => setPreview(b)}
-              onEdit={mine ? () => openEdit(b) : undefined}
-              onDelete={mine ? () => setDeleteTarget(b) : undefined}
+              onEdit={editable ? () => openEdit(b) : undefined}
+              onDelete={editable ? () => setDeleteTarget(b) : undefined}
             />
           ))}
         </div>
@@ -257,12 +273,13 @@ export default function BuildsPage({ mode }) {
         </DialogContent>
       </Dialog>
 
-      {mine && (
+      {editable && (
         <BuildFormDialog
           open={!!editing}
           onOpenChange={(v) => !v && setEditing(null)}
           initial={editing?.id ? editing : null}
           onSaved={load}
+          defaultGuildId={guild ? guildId : null}
         />
       )}
 

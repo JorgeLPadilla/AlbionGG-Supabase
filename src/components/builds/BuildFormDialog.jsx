@@ -13,6 +13,8 @@ import { SLOT_SPELL_KEYS } from '@/lib/albion';
 import { spellsForBase } from '@/lib/catalog';
 import { saveBuild } from '@/lib/builds';
 import { errorText } from '@/lib/supabase';
+import { useMyGuilds } from '@/lib/guilds';
+import { OwnerField } from '@/components/guilds/OwnerField';
 
 const EMPTY_META = {
   name: '',
@@ -21,10 +23,13 @@ const EMPTY_META = {
   content_variant: null,
   party_size: null,
   is_public: false,
+  guild_id: null,
 };
 
 // Crear o editar una build. initial: { id, meta, equipment, spells, spellOptions } o null.
-export function BuildFormDialog({ open, onOpenChange, initial, onSaved }) {
+// defaultGuildId: gremio preseleccionado al crear desde la página del gremio.
+export function BuildFormDialog({ open, onOpenChange, initial, onSaved, defaultGuildId = null }) {
+  const { managed } = useMyGuilds();
   const [meta, setMeta] = useState(EMPTY_META);
   const [equipment, setEquipment] = useState({});
   const [spells, setSpells] = useState({});
@@ -34,7 +39,7 @@ export function BuildFormDialog({ open, onOpenChange, initial, onSaved }) {
   // Se rellena solo al abrir, para no perder lo que se está editando si el padre se repinta.
   useEffect(() => {
     if (!open) return;
-    setMeta(initial?.meta ?? EMPTY_META);
+    setMeta(initial?.meta ?? { ...EMPTY_META, guild_id: defaultGuildId });
     setEquipment(initial?.equipment ?? {});
     setSpells(initial?.spells ?? {});
     setSpellOptions(initial?.spellOptions ?? {});
@@ -117,6 +122,11 @@ export function BuildFormDialog({ open, onOpenChange, initial, onSaved }) {
             <FormField label="Tipo de contenido">
               <ContentTypeFields meta={meta} onChange={(patch) => setMeta({ ...meta, ...patch })} />
             </FormField>
+            {(managed.length > 0 || meta.guild_id) && (
+              <FormField label="Organización" className="col-span-full">
+                <OwnerField guilds={managed} value={meta.guild_id} onChange={(guild_id) => setMeta({ ...meta, guild_id })} />
+              </FormField>
+            )}
             <FormField label="Notas (opcional)">
               <Input
                 placeholder="Descripción, tips..."

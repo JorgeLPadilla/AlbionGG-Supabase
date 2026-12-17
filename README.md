@@ -16,8 +16,8 @@ En [supabase.com/dashboard](https://supabase.com/dashboard) → **New project** 
 2 proyectos activos). Cuando termine de crearse:
 
 1. **SQL Editor** → pega y corre, en orden, cada archivo de `supabase/migrations/`
-   (`20261216000000_init.sql`, `20261217000000_content_modes.sql` y
-   `20261218000000_guilds_compositions.sql`) → **Run**.
+   (`20261216000000_init.sql`, `20261217000000_content_modes.sql`,
+   `20261218000000_guilds_compositions.sql` y `20261219000000_guild_invites.sql`) → **Run**.
 2. **Project Settings → API**: copia la URL, la llave pública (`anon` / `publishable`) y la secreta
    (`service_role` / `secret`).
 
@@ -57,7 +57,7 @@ Abre http://localhost:5174.
 |---|---|
 | Esquema, seguridad y reglas | `supabase/migrations/` (en orden por fecha) |
 | Composiciones (roles, puestos) | `src/lib/compositions.js`, `src/components/compositions/`, `src/pages/Composition*` |
-| Gremios (solo base de datos por ahora) | tablas `guilds` y `guild_members`; se crean desde el panel de Supabase |
+| Gremios (código de invitación, rangos, builds del gremio) | `src/lib/guilds.js`, `src/pages/Guild*`, `src/pages/JoinGuildPage.jsx` |
 | Modos de contenido y submodos | `CONTENT_TYPES` en `src/lib/albion.js` y la regla `builds_content_type_check` |
 | Importador del catálogo | `scripts/import-catalog.mjs` |
 | Ranuras, teclas de hechizo, URLs de imágenes | `src/lib/albion.js` |

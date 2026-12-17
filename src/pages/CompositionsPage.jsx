@@ -19,8 +19,11 @@ import {
 } from '@/lib/compositions';
 import { errorText, supabase } from '@/lib/supabase';
 
-export default function CompositionsPage({ mode }) {
+// mode: 'mine', 'public' o 'guild' (las de un gremio; embedded dentro de su página).
+export default function CompositionsPage({ mode, guildId, canManage = false, embedded = false }) {
   const mine = mode === 'mine';
+  const guild = mode === 'guild';
+  const editable = mine || (guild && canManage);
   const { user } = useAuth();
   const navigate = useNavigate();
   const [comps, setComps] = useState(null);
@@ -39,7 +42,7 @@ export default function CompositionsPage({ mode }) {
       .select(COMP_SELECT)
       .order('updated_at', { ascending: false })
       .limit(100);
-    query = mine ? query.eq('owner_id', user.id) : query.eq('is_public', true);
+    query = mine ? query.eq('owner_id', user.id) : guild ? query.eq('guild_id', guildId) : query.eq('is_public', true);
     const { data, error: err } = await query;
     if (err) return setError(errorText(err));
     setComps(data);
@@ -48,7 +51,7 @@ export default function CompositionsPage({ mode }) {
     } catch (e) {
       setError(errorText(e));
     }
-  }, [mine, user]);
+  }, [mine, guild, guildId, user]);
 
   useEffect(() => {
     setComps(null);
@@ -83,7 +86,8 @@ export default function CompositionsPage({ mode }) {
   };
 
   return (
-    <div className="p-4 sm:p-8 space-y-6">
+    <div className={embedded ? 'space-y-4' : 'p-4 sm:p-8 space-y-6'}>
+      {!embedded && (
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">{mine ? 'Mis Composiciones' : 'Composiciones públicas'}</h1>
@@ -98,6 +102,7 @@ export default function CompositionsPage({ mode }) {
           </Button>
         )}
       </div>
+      )}
 
       <div className="flex flex-wrap gap-3 items-center">
         <div className="relative">
@@ -126,6 +131,12 @@ export default function CompositionsPage({ mode }) {
             {filtered.length} {filtered.length === 1 ? 'composición' : 'composiciones'}
           </span>
         )}
+        {embedded && editable && (
+          <Button size="sm" onClick={() => setEditing({})} className="gap-1.5">
+            <Plus className="h-4 w-4" />
+            Nueva Composición
+          </Button>
+        )}
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
@@ -140,9 +151,13 @@ export default function CompositionsPage({ mode }) {
         <div className="flex flex-col items-center justify-center py-20 gap-3">
           <Users className="h-10 w-10 text-muted-foreground/40" />
           <p className="text-muted-foreground">
-            {mine ? 'Aún no tienes composiciones' : 'Todavía nadie ha publicado composiciones'}
+            {mine
+              ? 'Aún no tienes composiciones'
+              : guild
+                ? 'El gremio aún no tiene composiciones'
+                : 'Todavía nadie ha publicado composiciones'}
           </p>
-          {mine ? (
+          {editable ? (
             <Button variant="outline" onClick={() => setEditing({})}>Crear la primera</Button>
           ) : (
             !user && (
@@ -169,25 +184,27 @@ export default function CompositionsPage({ mode }) {
               comp={c}
               states={states}
               showOwner={!mine}
-              showVisibility={mine}
+              showVisibility={mine || guild}
+              showGuild={!guild}
               onOpen={() => navigate(`/composiciones/${c.id}`)}
               onEdit={
-                mine
+                editable
                   ? () => setEditing({ id: c.id, meta: metaFromComposition(c), entries: sortedEntries(c) })
                   : undefined
               }
-              onDelete={mine ? () => setDeleteTarget(c) : undefined}
+              onDelete={editable ? () => setDeleteTarget(c) : undefined}
             />
           ))}
         </div>
       )}
 
-      {mine && (
+      {editable && (
         <CompositionFormDialog
           open={!!editing}
           onOpenChange={(v) => !v && setEditing(null)}
           initial={editing?.id ? editing : null}
           onSaved={load}
+          defaultGuildId={guild ? guildId : null}
         />
       )}
 

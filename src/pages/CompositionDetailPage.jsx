@@ -12,6 +12,7 @@ import { EquipmentSlotRow } from '@/components/compositions/EquipmentSlotRow';
 import { CompositionFormDialog } from '@/components/compositions/CompositionFormDialog';
 import { contentLabel } from '@/lib/albion';
 import { useAuth } from '@/lib/auth';
+import { canManageGuild, useMyGuilds } from '@/lib/guilds';
 import {
   COMP_SELECT,
   MAX_COMP_ROLES,
@@ -85,6 +86,7 @@ function EntryRow({ entry, state, onPreview }) {
 export default function CompositionDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
+  const { roleIn } = useMyGuilds();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -111,8 +113,9 @@ export default function CompositionDetailPage() {
 
   const comp = data?.comp;
   const entries = comp ? sortedEntries(comp) : [];
-  // Por ahora solo edita el dueño; con gremios, también sus oficiales (la BD ya lo permite).
-  const canEdit = user && comp && !comp.guild_id && comp.owner_id === user.id;
+  // Personal: la edita su dueño. Del gremio: su líder y oficiales.
+  const canEdit =
+    !!user && !!comp && (comp.guild_id ? canManageGuild(roleIn(comp.guild_id)) : comp.owner_id === user.id);
   const previewState = preview ? data?.states[preview.build_id] : null;
 
   return (
