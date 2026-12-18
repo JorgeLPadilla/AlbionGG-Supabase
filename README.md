@@ -17,7 +17,8 @@ En [supabase.com/dashboard](https://supabase.com/dashboard) → **New project** 
 
 1. **SQL Editor** → pega y corre, en orden, cada archivo de `supabase/migrations/`
    (`20261216000000_init.sql`, `20261217000000_content_modes.sql`,
-   `20261218000000_guilds_compositions.sql` y `20261219000000_guild_invites.sql`) → **Run**.
+   `20261218000000_guilds_compositions.sql`, `20261219000000_guild_invites.sql` y
+   `20261220000000_killboard.sql`) → **Run**.
 2. **Project Settings → API**: copia la URL, la llave pública (`anon` / `publishable`) y la secreta
    (`service_role` / `secret`).
 
@@ -51,6 +52,14 @@ npm run dev
 
 Abre http://localhost:5174.
 
+### Killboard en producción
+
+La API del killboard de Albion (`gameinfo.albiononline.com`) no permite llamadas desde el navegador.
+En desarrollo, Vite hace de proxy (`/albion-api/<servidor>`, ver `vite.config.js`). Al publicar la
+app necesitas un proxy equivalente y poner su dirección en `VITE_ALBION_API_BASE`: debe responder
+`<base>/americas/...`, `<base>/europe/...` y `<base>/asia/...` reenviando a `/api/gameinfo/...` de
+`gameinfo.albiononline.com`, `gameinfo-ams.albiononline.com` y `gameinfo-sgp.albiononline.com`.
+
 ## Cómo funciona
 
 | Pieza | Dónde |
@@ -58,6 +67,7 @@ Abre http://localhost:5174.
 | Esquema, seguridad y reglas | `supabase/migrations/` (en orden por fecha) |
 | Composiciones (roles, puestos) | `src/lib/compositions.js`, `src/components/compositions/`, `src/pages/Composition*` |
 | Gremios (código de invitación, rangos, builds del gremio) | `src/lib/guilds.js`, `src/pages/Guild*`, `src/pages/JoinGuildPage.jsx` |
+| Killboard (API oficial de Albion, personaje propio, jugadores rastreados) | `src/lib/killboard.js`, `src/components/killboard/`, `src/pages/KillboardPage.jsx`, `src/pages/TrackedPlayersPage.jsx` |
 | Modos de contenido y submodos | `CONTENT_TYPES` en `src/lib/albion.js` y la regla `builds_content_type_check` |
 | Importador del catálogo | `scripts/import-catalog.mjs` |
 | Ranuras, teclas de hechizo, URLs de imágenes | `src/lib/albion.js` |
