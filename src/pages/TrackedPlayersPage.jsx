@@ -16,6 +16,7 @@ import {
   addTracked,
   assistsIn,
   eventTime,
+  clearAlbionCache,
   fetchGuildEvents,
   fetchPlayerEvents,
   mergeEvents,
@@ -230,7 +231,15 @@ export default function TrackedPlayersPage() {
                 <Checkbox checked={auto} onCheckedChange={(v) => setAuto(!!v)} />
                 Actualizar cada 2 min
               </label>
-              <Button variant="outline" size="sm" onClick={() => refresh()} disabled={refreshing}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  clearAlbionCache();
+                  refresh();
+                }}
+                disabled={refreshing}
+              >
                 <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
                 Actualizar
               </Button>

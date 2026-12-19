@@ -22,21 +22,69 @@ export const lastServer = () => {
 };
 export const rememberServer = (s) => localStorage.setItem(SERVER_KEY, s);
 
-async function api(server, path, { retries = 1 } = {}) {
+// La API de Albion frena (429) si recibe muchas peticiones a la vez desde la misma IP,
+// así que nunca se mandan más de MAX_ACTIVE juntas: las demás esperan turno.
+const MAX_ACTIVE = 3;
+let active = 0;
+const queue = [];
+
+async function withSlot(fn) {
+  if (active >= MAX_ACTIVE) await new Promise((r) => queue.push(r));
+  active++;
+  try {
+    return await fn();
+  } finally {
+    active--;
+    queue.shift()?.();
+  }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Esperas antes de reintentar un 429; la API responde "retry-after: 0", así que no dice cuánto.
+const BACKOFF_429 = [1500, 4000, 8000];
+
+// Respuestas recientes en memoria: volver a un perfil, abrir el de alguien del mismo gremio
+// o repetir una búsqueda no vuelve a pedir lo mismo. "Actualizar" las borra con clearAlbionCache().
+const CACHE_TTL = 90 * 1000;
+const responses = new Map(); // "server/path" -> { t, promise }
+
+export function clearAlbionCache() {
+  responses.clear();
+}
+
+function api(server, path, opts) {
+  const key = `${server}${path}`;
+  const hit = responses.get(key);
+  if (hit && Date.now() - hit.t < CACHE_TTL) return hit.promise;
+  const promise = request(server, path, opts);
+  responses.set(key, { t: Date.now(), promise });
+  promise.catch(() => responses.get(key)?.promise === promise && responses.delete(key)); // los errores no se guardan
+  return promise;
+}
+
+async function request(server, path, { retries = 1 } = {}) {
+  let throttled = 0;
   for (let attempt = 0; ; attempt++) {
     let res;
     try {
-      res = await fetch(`${API_BASE}/${server}${path}`, { headers: { Accept: 'application/json' } });
+      res = await withSlot(() => fetch(`${API_BASE}/${server}${path}`, { headers: { Accept: 'application/json' } }));
     } catch {
       if (attempt < retries) continue;
       throw new Error('No se pudo contactar la API de Albion');
     }
+    if (res.status === 429 && throttled < BACKOFF_429.length) {
+      await sleep(BACKOFF_429[throttled++]);
+      continue;
+    }
     // La API de Albion falla seguido con 5xx cuando está saturada: se reintenta una vez.
     if (res.status >= 500 && attempt < retries) {
-      await new Promise((r) => setTimeout(r, 800));
+      await sleep(800);
       continue;
     }
     if (res.status === 404) return null;
+    if (res.status === 429) {
+      throw new Error('La API de Albion está frenando las consultas por exceso de peticiones. Espera un minuto y dale a Actualizar.');
+    }
     if (!res.ok) throw new Error(`La API de Albion respondió ${res.status}. Intenta de nuevo en un momento.`);
     return res.json();
   }
@@ -82,7 +130,7 @@ export async function fetchGuildEvents(server, guildId, pages = 1) {
 
 // La API no tiene asistencias por jugador: su lista de kills solo trae las del golpe final.
 // Se sacan de los eventos de su gremio: los que tienen al jugador entre los participantes
-// sin ser el asesino ni la víctima. Solo aparecen si el asesino o la víctima son de su gremio.
+// sin ser el asesino ni la víctima. Solo aparecen si el asesino es de su gremio: la API no incluye ahí las muertes del gremio.
 export function assistsIn(events, playerId) {
   return events
     .filter((e) => e.Killer.Id !== playerId && e.Victim.Id !== playerId && e.Participants?.some((p) => p.Id === playerId))
@@ -91,6 +139,74 @@ export function assistsIn(events, playerId) {
 
 export async function fetchPlayerAssists(server, playerId, guildId, pages = 2) {
   return assistsIn(await fetchGuildEvents(server, guildId, pages), playerId);
+}
+
+// La API solo deja paginar los eventos de un gremio hasta el offset 969 (20 páginas de 51).
+const HISTORY_PAGES = 20;
+
+// Todos los eventos que la API guarda de un gremio, de 4 páginas en 4 hasta que se acaben.
+export async function fetchGuildHistory(server, guildId, onPage) {
+  if (!guildId) return [];
+  const out = [];
+  for (let start = 0; start < HISTORY_PAGES; start += 4) {
+    const pages = await Promise.all(
+      Array.from({ length: Math.min(4, HISTORY_PAGES - start) }, (_, i) =>
+        api(server, `/events?limit=51&offset=${(start + i) * 51}&guildId=${encodeURIComponent(guildId)}`).catch(() => null),
+      ),
+    );
+    let done = false;
+    for (const page of pages) {
+      if (!page?.length) {
+        done = true;
+        break;
+      }
+      out.push(...page);
+      if (page.length < 51) {
+        done = true;
+        break;
+      }
+    }
+    onPage?.(out.length);
+    if (done) break;
+  }
+  return out;
+}
+
+const involves = (e, id) => e.Killer.Id === id || e.Victim.Id === id || e.Participants?.some((p) => p.Id === id);
+
+// Kills y muertes entre tu personaje (`meId`) y otro jugador, vistas desde tu lado:
+// kill = le diste el golpe final, assist = participaste en su muerte, death = él participó en la tuya.
+// Revisa las últimas 10 kills y muertes de los dos y el historial de sus gremios.
+export async function fetchEncounters(server, me, other, onProgress) {
+  const sources = [fetchPlayerEvents(server, me.id), fetchPlayerEvents(server, other.id)];
+  const guilds = [...new Set([me.guildId, other.guildId].filter(Boolean))];
+  let counts = guilds.map(() => 0);
+  const report = () => onProgress?.(counts.reduce((a, b) => a + b, 0));
+  guilds.forEach((g, i) =>
+    sources.push(
+      fetchGuildHistory(server, g, (n) => {
+        counts[i] = n;
+        report();
+      }),
+    ),
+  );
+  const results = await Promise.allSettled(sources);
+  if (results.every((r) => r.status === 'rejected')) throw results[0].reason;
+
+  const seen = new Set();
+  const out = [];
+  for (const r of results) {
+    if (r.status !== 'fulfilled') continue;
+    for (const e of r.value) {
+      if (seen.has(e.EventId)) continue;
+      seen.add(e.EventId);
+      let kind = null;
+      if (e.Victim.Id === other.id && involves(e, me.id)) kind = e.Killer.Id === me.id ? 'kill' : 'assist';
+      else if (e.Victim.Id === me.id && involves(e, other.id)) kind = 'death';
+      if (kind) out.push({ ...e, kind });
+    }
+  }
+  return out.sort((a, b) => eventTime(b) - eventTime(a));
 }
 
 export function mergeEvents(...lists) {
@@ -162,7 +278,6 @@ export const formatDateTime = (date) =>
   new Date(date).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
 
 const AREA_LABEL = {
-  OPEN_WORLD: 'Mundo abierto',
   HELLGATE: 'Hellgate',
   CORRUPTED_DUNGEON: 'Mazmorra corrupta',
   ARENA: 'Arena',
@@ -171,7 +286,8 @@ const AREA_LABEL = {
   MISTS: 'Mists',
 };
 export function areaLabel(area) {
-  if (!area) return null;
+  // La API marca casi todo como OPEN_WORLD (Mists, Avalon, zonas rojas y negras incluidas), así que no se muestra.
+  if (!area || area === 'OPEN_WORLD') return null;
   return AREA_LABEL[area] ?? area.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
 

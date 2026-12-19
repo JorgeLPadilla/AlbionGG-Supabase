@@ -41,14 +41,14 @@ export function EventItem({ item, size = 44, names, className, ghost = false }) 
       className={cn('relative shrink-0', className)}
     >
       <img
-        src={eventItemImage(item, 80)}
+        src={eventItemImage(item, size > 56 ? 128 : 80)}
         alt={tip}
         loading="lazy"
         className={cn('h-full w-full object-contain', ghost && 'opacity-30')}
         draggable={false}
       />
       {!ghost && item.Count > 1 && (
-        <span className="absolute bottom-0 right-0.5 text-[10px] font-bold text-white drop-shadow">{item.Count}</span>
+        <span className={cn("absolute bottom-0 right-0.5 font-bold text-white drop-shadow", size > 50 ? "text-xs" : "text-[10px]")}>{item.Count}</span>
       )}
       <ItemTooltip text={tip} anchor={anchor} />
     </div>

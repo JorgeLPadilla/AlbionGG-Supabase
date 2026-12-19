@@ -6,12 +6,15 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PlayerSearch } from '@/components/killboard/PlayerSearch';
 import { EventCard } from '@/components/killboard/EventCard';
+import { Encounters } from '@/components/killboard/Encounters';
+import { ProfitStats } from '@/components/killboard/ProfitStats';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/supabase';
 import {
   SERVER_SHORT,
   activityStatus,
   addTracked,
+  clearAlbionCache,
   eventTime,
   fetchPlayer,
   fetchPlayerAssists,
@@ -34,13 +37,50 @@ const FILTERS = [
   { id: 'death', label: 'Muertes' },
 ];
 
-function Stat({ label, value, className }) {
+function Stat({ label, value, className, title, small }) {
   return (
-    <div className="rounded-lg border border-border/60 bg-background/40 px-3 py-2">
+    <div
+      className={cn('rounded-lg border border-border/60 bg-background/40 px-3', small ? 'py-1.5' : 'py-2', title && 'cursor-help')}
+      title={title}
+    >
       <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={cn('text-lg font-bold', className)}>{value}</p>
+      <p className={cn('font-bold', small ? 'text-base' : 'text-lg', className)}>{value}</p>
     </div>
   );
+}
+
+const fmtFull = (n) => (n ?? 0).toLocaleString('es-MX');
+const breakdown = (rows) => rows.filter(([, v]) => v).map(([k, v]) => `${k}: ${fmtFull(v)}`).join('\n');
+
+// Fama de vida del jugador. La total suma todas las categorías que da la API.
+function fameStats(player) {
+  const l = player.LifetimeStatistics ?? {};
+  const pve = l.PvE ?? {};
+  const gat = l.Gathering ?? {};
+  const pvp = player.KillFame ?? 0;
+  const pveTotal = pve.Total ?? 0;
+  const gathering = gat.All?.Total ?? 0;
+  const crafting = l.Crafting?.Total ?? 0;
+  const others = (l.FishingFame ?? 0) + (l.FarmingFame ?? 0) + (l.CrystalLeague ?? 0);
+  return {
+    total: pvp + pveTotal + gathering + crafting + others,
+    totalTitle: breakdown([
+      ['PvP', pvp], ['PvE', pveTotal], ['Recolección', gathering], ['Artesanía', crafting],
+      ['Pesca', l.FishingFame], ['Granja', l.FarmingFame], ['Liga de cristal', l.CrystalLeague],
+    ]),
+    pvp,
+    pve: pveTotal,
+    pveTitle: breakdown([
+      ['Hellgate', pve.Hellgate], ['Mists', pve.Mists], ['Avalon', pve.Avalon],
+      ['Mazmorras corruptas', pve.CorruptedDungeon], ['Tierras exteriores', pve.Outlands], ['Reales', pve.Royal],
+    ]),
+    gathering,
+    gatheringTitle: breakdown([
+      ['Fibra', gat.Fiber?.Total], ['Piel', gat.Hide?.Total], ['Mineral', gat.Ore?.Total],
+      ['Piedra', gat.Rock?.Total], ['Madera', gat.Wood?.Total],
+    ]),
+    crafting,
+  };
 }
 
 export default function KillboardPage() {
@@ -236,16 +276,27 @@ function PlayerView({ server, playerId, character, setCharacter }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={load} disabled={refreshing}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                clearAlbionCache();
+                load();
+              }}
+              disabled={refreshing}
+            >
               <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
               Actualizar
             </Button>
             {user && (
               <>
-                <Button variant={isMine ? 'outline' : 'default'} size="sm" onClick={toggleMine} disabled={busy === 'mine'}>
-                  {isMine ? <StarOff className="h-4 w-4" /> : <Star className="h-4 w-4" />}
-                  {isMine ? 'No es mi personaje' : 'Es mi personaje'}
-                </Button>
+                {/* Con un personaje ya guardado, solo se puede quitar desde su propio perfil. */}
+                {!character && (
+                  <Button size="sm" onClick={toggleMine} disabled={busy === 'mine'}>
+                    <Star className="h-4 w-4" />
+                    Es mi personaje
+                  </Button>
+                )}
                 {!isMine && (
                   <Button variant="outline" size="sm" onClick={track} disabled={tracked || busy === 'track'}>
                     <Eye className="h-4 w-4" />
@@ -257,13 +308,43 @@ function PlayerView({ server, playerId, character, setCharacter }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <Stat label="Fama de kills" value={formatFame(player.KillFame)} className="text-emerald-400" />
-          <Stat label="Fama de muertes" value={formatFame(player.DeathFame)} className="text-red-400" />
-          <Stat label="Ratio" value={(player.FameRatio ?? 0).toFixed(2)} className="text-primary" />
-          <Stat label="Fama PvE" value={formatFame(player.LifetimeStatistics?.PvE?.Total)} />
-        </div>
+        {(() => {
+          const f = fameStats(player);
+          return (
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <Stat label="Fama total" value={formatFame(f.total)} className="text-primary" title={f.totalTitle} />
+                <Stat label="Fama PvP" value={formatFame(f.pvp)} className="text-emerald-400" title={`Fama de kills: ${fmtFull(f.pvp)}`} />
+                <Stat label="Fama PvE" value={formatFame(f.pve)} className="text-sky-400" title={f.pveTitle} />
+                <Stat label="Ratio" value={(player.FameRatio ?? 0).toFixed(2)} title="Fama de kills ÷ fama de muertes" />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <Stat small label="Fama de muertes" value={formatFame(player.DeathFame)} className="text-red-400" title={fmtFull(player.DeathFame)} />
+                <Stat small label="Recolección" value={formatFame(f.gathering)} className="text-muted-foreground" title={f.gatheringTitle} />
+                <Stat small label="Artesanía" value={formatFame(f.crafting)} className="text-muted-foreground" title={fmtFull(f.crafting)} />
+              </div>
+            </div>
+          );
+        })()}
+
+        <ProfitStats server={server} events={all} now={now} />
+
+        {isMine && (
+          <button
+            type="button"
+            onClick={toggleMine}
+            disabled={busy === 'mine'}
+            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground/70 hover:text-destructive transition-colors"
+          >
+            <StarOff className="h-3 w-3" />
+            Este no es mi personaje
+          </button>
+        )}
       </div>
+
+      {user && character && !isMine && character.server === server && (
+        <Encounters server={server} character={character} player={player} />
+      )}
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
@@ -288,7 +369,7 @@ function PlayerView({ server, playerId, character, setCharacter }) {
         <p className="text-xs text-muted-foreground max-w-md text-right">
           Últimas 10 kills y 10 muertes.{' '}
           {player.GuildId
-            ? 'Asistencias de los eventos recientes de su gremio (cuando el asesino o la víctima son del gremio).'
+            ? 'Asistencias de las kills recientes de su gremio (cuando el golpe final lo dio alguien de su gremio).'
             : 'Sin gremio: la API no permite ver sus asistencias.'}
         </p>
       </div>

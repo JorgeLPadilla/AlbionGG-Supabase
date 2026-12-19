@@ -1,16 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, Handshake, Skull, Swords, Users } from 'lucide-react';
-import { itemsByIds } from '@/lib/catalog';
+import { Maximize2, Users } from 'lucide-react';
 import { areaLabel, formatDateTime, formatFame, formatNumber, playerPath, timeAgo } from '@/lib/killboard';
 import { cn } from '@/lib/utils';
-import { EQUIP_ORDER, EquipmentRow, EventItem } from './EventItem';
-
-const KIND_STYLE = {
-  kill: { label: 'Kill', Icon: Swords, card: 'border-emerald-500/25 hover:border-emerald-500/50', pill: 'bg-emerald-500/15 text-emerald-400' },
-  assist: { label: 'Asistencia', Icon: Handshake, card: 'border-sky-500/25 hover:border-sky-500/50', pill: 'bg-sky-500/15 text-sky-400' },
-  death: { label: 'Muerte', Icon: Skull, card: 'border-red-500/25 hover:border-red-500/50', pill: 'bg-red-500/15 text-red-400' },
-};
+import { EventItem } from './EventItem';
+import { EventRecap, KIND_STYLE } from './EventRecap';
+import { SilverValue } from './SilverValue';
+import { equipmentItems } from '@/lib/prices';
 
 function PlayerSide({ player, server, align = 'left', highlight }) {
   const guild = [player.AllianceTag && `[${player.AllianceTag}]`, player.GuildName].filter(Boolean).join(' ');
@@ -32,46 +28,23 @@ function PlayerSide({ player, server, align = 'left', highlight }) {
   );
 }
 
-function namesFor(event) {
-  const ids = new Set();
-  for (const p of [event.Killer, event.Victim]) {
-    for (const slot of EQUIP_ORDER) {
-      const t = p.Equipment?.[slot]?.Type;
-      if (t) ids.add(t.split('@')[0]);
-    }
-  }
-  for (const it of event.Victim.Inventory ?? []) if (it?.Type) ids.add(it.Type.split('@')[0]);
-  return [...ids];
-}
-
-// Una kill o muerte. `focusId` es el jugador del que se está viendo el killboard.
-export function EventCard({ event, server, focusId, now }) {
+// Una kill, asistencia o muerte. `focusId` es el jugador del que se está viendo el killboard.
+// Al hacer clic se abre el recap grande.
+export function EventCard({ event, server, focusId, rivalId, now }) {
   const [open, setOpen] = useState(false);
-  const [names, setNames] = useState(null);
   const kind = event.kind ?? (event.Killer.Id === focusId ? 'kill' : 'death');
   const style = KIND_STYLE[kind];
   const focusPart = kind === 'assist' ? event.Participants?.find((p) => p.Id === focusId) : null;
-
-  useEffect(() => {
-    if (!open || names) return;
-    itemsByIds(namesFor(event)).then(setNames).catch(() => setNames({}));
-  }, [open, names, event]);
-
-  const participants = [...(event.Participants ?? [])].sort((a, b) => (b.DamageDone ?? 0) - (a.DamageDone ?? 0));
-  const totalDamage = participants.reduce((s, p) => s + (p.DamageDone ?? 0), 0) || 1;
-  const inventory = (event.Victim.Inventory ?? []).filter(Boolean);
+  // En una muerte, quién dio el golpe final no siempre es el rival buscado: se marca en el centro.
+  const label = kind === 'death' && rivalId && event.Killer.Id !== rivalId ? 'Muerte · asistió' : style.label;
   const area = areaLabel(event.KillArea);
 
   return (
-    <div
-      className={cn(
-        'rounded-xl border bg-card transition-colors',
-        style.card,
-      )}
-    >
+    <div className={cn('group rounded-xl border bg-card transition-all hover:-translate-y-0.5 hover:shadow-lg', style.card)}>
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpen(true)}
+        title="Ver recap completo"
         className="w-full text-left grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4 p-3"
       >
         <PlayerSide player={event.Killer} server={server} highlight={event.Killer.Id === focusId} />
@@ -84,9 +57,18 @@ export function EventCard({ event, server, focusId, now }) {
             )}
           >
             <style.Icon className="h-3 w-3" />
-            {style.label}
+            {label}
           </span>
-          <span className="text-sm font-bold text-primary">{formatFame(event.TotalVictimKillFame)}</span>
+          <span className="text-sm font-bold text-primary" title="Fama">{formatFame(event.TotalVictimKillFame)}</span>
+          <SilverValue server={server} items={equipmentItems(event.Victim.Equipment)} label="equipo" className="text-[11px]" />
+          {event.Victim.Inventory?.some((it) => it?.Type) && (
+            <SilverValue
+              server={server}
+              items={[...equipmentItems(event.Victim.Equipment), ...event.Victim.Inventory.filter((it) => it?.Type)]}
+              label="total"
+              className="text-[11px]"
+            />
+          )}
           {focusPart && (
             <span className="text-[11px] text-sky-400 whitespace-nowrap">
               {focusPart.SupportHealingDone > focusPart.DamageDone
@@ -99,71 +81,24 @@ export function EventCard({ event, server, focusId, now }) {
           </span>
           <span className="text-[11px] text-muted-foreground whitespace-nowrap inline-flex items-center gap-1">
             <Users className="h-3 w-3" />
-            {event.numberOfParticipants ?? participants.length}
+            {event.numberOfParticipants ?? event.Participants?.length ?? 0}
             {area && <span className="hidden sm:inline">· {area}</span>}
           </span>
-          <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', open && 'rotate-180')} />
+          <Maximize2 className="h-3.5 w-3.5 text-muted-foreground transition-colors group-hover:text-primary" />
         </div>
 
         <PlayerSide player={event.Victim} server={server} align="right" highlight={event.Victim.Id === focusId} />
       </button>
 
-      {open && (
-        <div className="border-t border-border/60 p-3 space-y-4 text-sm">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-1.5">
-              <p className="text-xs font-semibold uppercase text-emerald-400">Asesino · {event.Killer.Name}</p>
-              <EquipmentRow equipment={event.Killer.Equipment} names={names} />
-            </div>
-            <div className="space-y-1.5">
-              <p className="text-xs font-semibold uppercase text-red-400">Víctima · {event.Victim.Name}</p>
-              <EquipmentRow equipment={event.Victim.Equipment} names={names} />
-            </div>
-          </div>
-
-          {participants.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="text-xs font-semibold uppercase text-muted-foreground">Participantes</p>
-              <div className="space-y-1">
-                {participants.map((p) => (
-                  <div key={p.Id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <EventItem item={p.Equipment?.MainHand} size={28} names={names} />
-                      <Link
-                        to={playerPath(server, p.Id)}
-                        className={cn('truncate hover:text-primary hover:underline', p.Id === focusId && 'text-primary font-semibold')}
-                      >
-                        {p.Name}
-                      </Link>
-                      {p.GuildName && <span className="text-muted-foreground truncate hidden sm:inline">{p.GuildName}</span>}
-                    </div>
-                    <div className="w-28 sm:w-40 h-1.5 rounded-full bg-background overflow-hidden">
-                      <div className="h-full bg-red-500/70" style={{ width: `${((p.DamageDone ?? 0) / totalDamage) * 100}%` }} />
-                    </div>
-                    <span className="w-24 text-right text-muted-foreground">
-                      {formatNumber(p.DamageDone)} daño
-                      {p.SupportHealingDone > 0 && <span className="block text-emerald-400">{formatNumber(p.SupportHealingDone)} cura</span>}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {inventory.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="text-xs font-semibold uppercase text-muted-foreground">Inventario de la víctima</p>
-              <div className="flex flex-wrap gap-1">
-                {inventory.map((it, i) => (
-                  <EventItem key={i} item={it} size={36} names={names} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          <p className="text-xs text-muted-foreground">{formatDateTime(event.TimeStamp)}</p>
-        </div>
-      )}
+      <EventRecap
+        event={event}
+        server={server}
+        focusId={focusId}
+        kind={kind}
+        now={now}
+        open={open}
+        onOpenChange={setOpen}
+      />
     </div>
   );
 }
