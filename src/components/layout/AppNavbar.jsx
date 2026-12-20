@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, Clock, Crosshair, Eye, Globe, LogIn, LogOut, Shield, Swords, User, Users, UsersRound } from 'lucide-react';
+import { Bookmark, ChevronDown, Clock, Crosshair, Eye, Globe, LogIn, LogOut, Radar, Shield, Swords, User, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
@@ -34,11 +34,13 @@ export function AppNavbar() {
           { to: '/composiciones', icon: Users, label: 'Mis Composiciones' },
           { to: '/gremios', icon: Shield, label: 'Mis Gremios' },
           { to: '/killboard/rastreados', icon: Eye, label: 'Jugadores rastreados' },
+          { to: '/killboard/prerastreados', icon: Bookmark, label: 'Pre-rastreados' },
         ]
       : []),
     { to: '/', icon: Globe, label: 'Builds públicas' },
     { to: '/composiciones/publicas', icon: UsersRound, label: 'Composiciones públicas' },
     { to: '/killboard', icon: Crosshair, label: 'Killboard' },
+    { to: '/killboard/radar', icon: Radar, label: 'Radar de dúos' },
   ];
 
   // La sección activa es la de ruta más larga que coincida (/composiciones/publicas gana a /composiciones).

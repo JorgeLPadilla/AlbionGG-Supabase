@@ -7,9 +7,10 @@ const QUALITY = { 1: 'Normal', 2: 'Bueno', 3: 'Notable', 4: 'Sobresaliente', 5: 
 
 // Ítem tal como salió en el evento (tier, encantamiento y calidad reales).
 // `names` es un mapa opcional { T6_2H_SPEAR: { name_es } } del catálogo.
-export function EventItem({ item, size = 44, names, className, ghost = false }) {
+export function EventItem({ item, size = 44, names, className, ghost = false, showTier = size >= 36 }) {
   const ref = useRef(null);
   const [anchor, setAnchor] = useState(null);
+  const [broken, setBroken] = useState(false);
 
   if (!item?.Type) {
     return (
@@ -42,11 +43,27 @@ export function EventItem({ item, size = 44, names, className, ghost = false }) 
     >
       <img
         src={eventItemImage(item, size > 56 ? 128 : 80)}
-        alt={tip}
+        alt=""
         loading="lazy"
-        className={cn('h-full w-full object-contain', ghost && 'opacity-30')}
+        onError={() => setBroken(true)}
+        className={cn('h-full w-full object-contain', ghost && 'opacity-30', broken && 'invisible')}
         draggable={false}
       />
+      {broken && (
+        <div className="absolute inset-1 flex items-center justify-center rounded-md border border-border/60 bg-background/60 text-[9px] text-muted-foreground">
+          ?
+        </div>
+      )}
+      {showTier && !ghost && tier && (
+        <span
+          className={cn(
+            'absolute top-0.5 left-0.5 rounded bg-black/70 px-1 font-bold leading-tight text-white',
+            size > 50 ? 'text-[11px]' : 'text-[9px]',
+          )}
+        >
+          {tier.slice(1)}
+        </span>
+      )}
       {!ghost && item.Count > 1 && (
         <span className={cn("absolute bottom-0 right-0.5 font-bold text-white drop-shadow", size > 50 ? "text-xs" : "text-[10px]")}>{item.Count}</span>
       )}

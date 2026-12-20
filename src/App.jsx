@@ -15,6 +15,8 @@ import GuildDetailPage from '@/pages/GuildDetailPage';
 import JoinGuildPage from '@/pages/JoinGuildPage';
 import KillboardPage from '@/pages/KillboardPage';
 import TrackedPlayersPage from '@/pages/TrackedPlayersPage';
+import RadarPage from '@/pages/RadarPage';
+import ScoutedPage from '@/pages/ScoutedPage';
 
 // Página a la que volver después de iniciar sesión (p. ej. un enlace de invitación).
 const AFTER_LOGIN = 'albion-after-login';
@@ -68,6 +70,8 @@ export default function App() {
             <Route path="/unirse/:code" element={<RequireUser><JoinGuildPage /></RequireUser>} />
             <Route path="/killboard" element={<KillboardPage />} />
             <Route path="/killboard/rastreados" element={<RequireUser><TrackedPlayersPage /></RequireUser>} />
+            <Route path="/killboard/radar" element={<RadarPage />} />
+            <Route path="/killboard/prerastreados" element={<RequireUser><ScoutedPage /></RequireUser>} />
             <Route path="/killboard/:server/:playerId" element={<KillboardPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -116,6 +116,9 @@ export async function fetchPlayerEvents(server, id) {
 
 export const eventTime = (e) => new Date(e.TimeStamp).getTime();
 
+// Feed global del servidor (todas las kills), sin caché: el radar lo consulta cada pocos segundos.
+export const fetchFeed = (server, offset = 0) => request(server, `/events?limit=51&offset=${offset}`);
+
 // Eventos recientes de un gremio (kills y muertes de sus miembros), de 51 en 51.
 export async function fetchGuildEvents(server, guildId, pages = 1) {
   if (!guildId) return [];

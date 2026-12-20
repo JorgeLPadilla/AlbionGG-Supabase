@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, Eye, Handshake, Loader2, Plus, RefreshCw, Skull, StickyNote, Swords, Trash2 } from 'lucide-react';
+import { ArrowLeft, Bookmark, Eye, Handshake, Loader2, Plus, Radar, RefreshCw, Skull, StickyNote, Swords, Trash2, UsersRound } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -51,7 +51,49 @@ function summarize(events, playerId) {
     gear: self.Equipment,
     ip: self.AverageItemPower,
     guild: self.GuildName,
+    partners: partnerScores(events, playerId),
   };
+}
+
+// Con quién mata el jugador: +2 por compañero de grupo de 2, +1 por participante en peleas chicas.
+function partnerScores(events, playerId) {
+  const score = {};
+  const add = (id, n) => id !== playerId && (score[id] = (score[id] ?? 0) + n);
+  for (const e of events) {
+    if (e.kind === 'death') continue;
+    if (e.groupMemberCount === 2 && e.GroupMembers?.some((m) => m.Id === playerId)) {
+      e.GroupMembers.forEach((m) => add(m.Id, 2));
+    } else if ((e.Participants?.length ?? 0) <= 3) {
+      (e.Participants ?? []).forEach((p) => add(p.Id, 1));
+    }
+  }
+  return score;
+}
+
+// Junta en dúos a los rastreados que matan juntos (cada jugador en un solo dúo).
+// Basta una kill como grupo de 2, o dos peleas chicas juntos: una kill suelta sin el otro no los separa.
+function pairTracked(list, activity) {
+  const byPlayer = new Map(list.map((t) => [`${t.server}/${t.player_id}`, t]));
+  const total = new Map();
+  for (const a of list) {
+    for (const [pid, sc] of Object.entries(activity[a.id]?.partners ?? {})) {
+      const b = byPlayer.get(`${a.server}/${pid}`);
+      if (!b || b.id === a.id) continue;
+      const key = [a.id, b.id].sort().join('|');
+      const cur = total.get(key) ?? { a, b, score: 0 };
+      cur.score += sc;
+      total.set(key, cur);
+    }
+  }
+  const used = new Set();
+  const pairs = [];
+  for (const p of [...total.values()].sort((x, y) => y.score - x.score)) {
+    if (p.score < 2 || used.has(p.a.id) || used.has(p.b.id)) continue;
+    used.add(p.a.id);
+    used.add(p.b.id);
+    pairs.push(p);
+  }
+  return { pairs, used };
 }
 
 export default function TrackedPlayersPage() {
@@ -161,6 +203,23 @@ export default function TrackedPlayersPage() {
   const trackedKeys = new Set((list ?? []).map((t) => `${t.server}/${t.player_id}`));
   const sorted = [...(list ?? [])].sort((a, b) => (activity[b.id]?.last ?? 0) - (activity[a.id]?.last ?? 0));
   const activeCount = sorted.filter((t) => activityStatus(activity[t.id]?.last, now).id === 'hot').length;
+  const { pairs, used } = pairTracked(list ?? [], activity);
+  const lastOf = (t) => activity[t.id]?.last ?? 0;
+  const entries = [
+    ...pairs.map((p) => ({ key: `duo-${p.a.id}-${p.b.id}`, members: [p.a, p.b].sort((x, y) => lastOf(y) - lastOf(x)) })),
+    ...sorted.filter((t) => !used.has(t.id)).map((t) => ({ key: t.id, members: [t] })),
+  ].sort((x, y) => Math.max(...y.members.map(lastOf)) - Math.max(...x.members.map(lastOf)));
+  const renderRow = (t) => (
+    <TrackedRow
+      key={t.id}
+      t={t}
+      info={activity[t.id]}
+      now={now}
+      onOpen={() => navigate(playerPath(t.server, t.player_id))}
+      onRemove={() => setToRemove(t)}
+      onSaveNote={(note) => saveNote(t, note)}
+    />
+  );
 
   return (
     <div className="p-4 sm:p-8 space-y-6 max-w-5xl mx-auto">
@@ -178,10 +237,24 @@ export default function TrackedPlayersPage() {
             Su última kill o muerte te dice si están jugando y con qué equipo
           </p>
         </div>
-        <Button onClick={() => setAdding((a) => !a)} variant={adding ? 'outline' : 'default'}>
-          <Plus className="h-4 w-4" />
-          Agregar jugador
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to="/killboard/radar">
+              <Radar className="h-4 w-4" />
+              Radar de dúos
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/killboard/prerastreados">
+              <Bookmark className="h-4 w-4" />
+              Pre-rastreados
+            </Link>
+          </Button>
+          <Button onClick={() => setAdding((a) => !a)} variant={adding ? 'outline' : 'default'}>
+            <Plus className="h-4 w-4" />
+            Agregar jugador
+          </Button>
+        </div>
       </div>
 
       {adding && (
@@ -247,17 +320,19 @@ export default function TrackedPlayersPage() {
           </div>
 
           <div className="space-y-2">
-            {sorted.map((t) => (
-              <TrackedRow
-                key={t.id}
-                t={t}
-                info={activity[t.id]}
-                now={now}
-                onOpen={() => navigate(playerPath(t.server, t.player_id))}
-                onRemove={() => setToRemove(t)}
-                onSaveNote={(note) => saveNote(t, note)}
-              />
-            ))}
+            {entries.map((en) =>
+              en.members.length === 1 ? (
+                renderRow(en.members[0])
+              ) : (
+                <div key={en.key} className="rounded-2xl border border-primary/30 bg-primary/5 p-2 space-y-1.5">
+                  <p className="px-1 text-xs font-semibold text-primary flex items-center gap-1.5">
+                    <UsersRound className="h-3.5 w-3.5" />
+                    Dúo · {en.members.map((m) => m.name).join(' + ')}
+                  </p>
+                  {en.members.map(renderRow)}
+                </div>
+              ),
+            )}
           </div>
         </>
       )}
@@ -323,11 +398,11 @@ function TrackedRow({ t, info, now, onOpen, onRemove, onSaveNote }) {
 
       <div className="min-w-0 space-y-1.5">
         {info?.gear && (
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {GEAR.map((slot) => (
-              <GearSlot key={slot} equipment={info.gear} slot={slot} size={34} />
+              <GearSlot key={slot} equipment={info.gear} slot={slot} size={52} />
             ))}
-            {info.ip > 0 && <span className="text-xs text-muted-foreground ml-1">IP {Math.round(info.ip)}</span>}
+            {info.ip > 0 && <span className="text-sm font-medium text-muted-foreground ml-1.5">IP {Math.round(info.ip)}</span>}
           </div>
         )}
         <EventLine event={info?.lastKill} kind="kill" now={now} />
