@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bookmark, ChevronDown, Clock, Crosshair, Eye, Globe, LogIn, LogOut, Radar, Shield, Swords, User, Users, UsersRound } from 'lucide-react';
+import { Bookmark, ChefHat, ChevronDown, Clock, Crosshair, Eye, Globe, Map as MapIcon, LogIn, LogOut, Radar, Shield, Swords, TreePalm, User, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
@@ -35,12 +35,15 @@ export function AppNavbar() {
           { to: '/gremios', icon: Shield, label: 'Mis Gremios' },
           { to: '/killboard/rastreados', icon: Eye, label: 'Jugadores rastreados' },
           { to: '/killboard/prerastreados', icon: Bookmark, label: 'Pre-rastreados' },
+          { to: '/islas', icon: TreePalm, label: 'Mis Islas' },
         ]
       : []),
     { to: '/', icon: Globe, label: 'Builds públicas' },
     { to: '/composiciones/publicas', icon: UsersRound, label: 'Composiciones públicas' },
     { to: '/killboard', icon: Crosshair, label: 'Killboard' },
     { to: '/killboard/radar', icon: Radar, label: 'Radar de dúos' },
+    { to: '/crafteo', icon: ChefHat, label: 'Crafteo' },
+    { to: '/avalon', icon: MapIcon, label: 'Ávalon' },
   ];
 
   // La sección activa es la de ruta más larga que coincida (/composiciones/publicas gana a /composiciones).

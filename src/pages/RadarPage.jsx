@@ -17,6 +17,7 @@ import {
   addTracked,
   fetchFeed,
   fetchTracked,
+  formatFame,
   formatNumber,
   lastServer,
   playerPath,
@@ -31,14 +32,24 @@ const BACKFILL_PAGES = 10; // ~500 kills, unos 8 minutos de América
 const CATCHUP_PAGES = 4;
 const MAX_DUOS = 300;
 const GEAR = ['MainHand', 'OffHand', 'Head', 'Armor', 'Shoes', 'Cape'];
-const FILTER_KEY = 'albion-radar-filters';
+const FILTER_KEY = 'albion-radar-filters-v2';
+const DEFAULT_MIN_IP = 1300; // en Hellgate 2v2 el IP sale rebajado: así se quedan fuera
 const AUTOSAVE_KEY = 'albion-radar-autosave';
 
+const DEFAULT_FILTERS = { preset: 'all', weapon1: '', weapon2: '', minIp: DEFAULT_MIN_IP, hideLowFame: true };
+const MAX_SIGHTINGS = 20;
+
+// Vista del dúo según el filtro de fama: su última kill válida y cuántas lleva.
+function viewDuo(d, hideLowFame) {
+  const ok = hideLowFame ? d.sightings.filter((s) => s.fameOk) : d.sightings;
+  if (!ok.length) return null;
+  return { ...ok[0], kills: ok.length, hidden: d.sightings.length - ok.length };
+}
 const loadFilters = () => {
   try {
-    return { preset: 'all', weapon1: '', weapon2: '', minIp: '', ...JSON.parse(localStorage.getItem(FILTER_KEY) ?? '{}') };
+    return { ...DEFAULT_FILTERS, ...JSON.parse(localStorage.getItem(FILTER_KEY) ?? '{}') };
   } catch {
-    return { preset: 'all', weapon1: '', weapon2: '', minIp: '' };
+    return DEFAULT_FILTERS;
   }
 };
 
@@ -86,12 +97,8 @@ export default function RadarPage() {
         const next = new Map(prev);
         for (const s of sightings) {
           const old = next.get(s.key);
-          const newer = !old || s.time >= old.time;
-          next.set(s.key, {
-            ...(newer ? s : old),
-            kills: (old?.kills ?? 0) + 1,
-            firstTime: Math.min(old?.firstTime ?? s.time, s.time),
-          });
+          const list = [s, ...(old?.sightings ?? [])].sort((a, b) => b.time - a.time).slice(0, MAX_SIGHTINGS);
+          next.set(s.key, { key: s.key, time: list[0].time, sightings: list });
         }
         if (next.size > MAX_DUOS) {
           const keep = [...next.values()].sort((a, b) => b.time - a.time).slice(0, MAX_DUOS);
@@ -102,7 +109,9 @@ export default function RadarPage() {
     }
 
     const { filters: f, autoSave: save, names: n, server: srv } = opts.current;
-    const toSave = save ? sightings.filter((s) => s.tags.length && matchesFilters(s, f, n)) : [];
+    const toSave = save
+      ? sightings.filter((s) => s.tags.length && (s.fameOk || !f.hideLowFame) && matchesFilters(s, f, n))
+      : [];
     if (toSave.length) {
       try {
         await saveScouted(srv, toSave);
@@ -166,18 +175,20 @@ export default function RadarPage() {
     return () => clearInterval(id);
   }, [paused, poll]);
 
-  const list = useMemo(
-    () => [...duos.values()].filter((d) => matchesFilters(d, filters, names)).sort((a, b) => b.time - a.time),
-    [duos, filters, names],
+  const views = useMemo(
+    () => [...duos.values()].map((d) => viewDuo(d, filters.hideLowFame)).filter(Boolean),
+    [duos, filters.hideLowFame],
   );
+  const list = useMemo(
+    () => views.filter((d) => matchesFilters(d, filters, names)).sort((a, b) => b.time - a.time),
+    [views, filters, names],
+  );
+  // Cada pestaña cuenta lo que mostraría con el resto de filtros (armas, IP y fama) aplicados.
   const counts = useMemo(() => {
-    const all = [...duos.values()];
-    return {
-      all: all.length,
-      healer: all.filter((d) => d.tags.includes('healer')).length,
-      oneshot: all.filter((d) => d.tags.includes('oneshot')).length,
-    };
-  }, [duos]);
+    const all = views;
+    const n = (preset) => all.filter((d) => matchesFilters(d, { ...filters, preset }, names)).length;
+    return { all: n('all'), healer: n('healer'), oneshot: n('oneshot') };
+  }, [views, filters, names]);
   const weaponOptions = useMemo(() => [...new Set(Object.values(names))].sort((a, b) => a.localeCompare(b, 'es')), [names]);
 
   async function trackDuo(duo) {
@@ -247,13 +258,17 @@ export default function RadarPage() {
         <div className="grid gap-2 sm:grid-cols-[1fr_1fr_8rem]">
           <Input list="radar-weapons" placeholder="Arma 1 (p. ej. Claymore)" value={filters.weapon1} onChange={(e) => set({ weapon1: e.target.value })} />
           <Input list="radar-weapons" placeholder="Arma 2 (p. ej. Bastón sagrado)" value={filters.weapon2} onChange={(e) => set({ weapon2: e.target.value })} />
-          <Input type="number" min={0} step={50} placeholder="IP mínimo" value={filters.minIp} onChange={(e) => set({ minIp: e.target.value ? Number(e.target.value) : '' })} />
+          <Input type="number" min={0} step={50} placeholder="IP mínimo" title="IP mínimo de los dos (1300 por defecto, para dejar fuera Hellgate 2v2)" value={filters.minIp} onChange={(e) => set({ minIp: e.target.value ? Number(e.target.value) : '' })} />
           <datalist id="radar-weapons">
             {weaponOptions.map((w) => (
               <option key={w} value={w} />
             ))}
           </datalist>
         </div>
+        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Checkbox checked={filters.hideLowFame} onCheckedChange={(v) => set({ hideLowFame: !!v })} />
+          Ocultar kills sin fama o con fama muy baja para el equipo de la víctima (zonas no letales y naranjas)
+        </label>
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
           <p className="text-muted-foreground flex items-center gap-2">
             <span className={cn('h-2 w-2 rounded-full', paused ? 'bg-muted-foreground' : 'bg-emerald-400 animate-pulse')} />
@@ -280,8 +295,9 @@ export default function RadarPage() {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        La API solo guarda los últimos minutos de kills: el radar junta lo que ve mientras esta página está abierta
-        (al entrar trae unos 8 minutos atrás). No dice el mapa, así que salen dúos de cualquier contenido.
+        Solo salen kills donde participó únicamente el dúo y los dos tienen el IP mínimo (1300 por defecto, para dejar fuera
+        Hellgate 2v2). La API solo guarda los últimos minutos de kills: el radar junta lo que ve mientras esta página está
+        abierta (al entrar trae unos 8 minutos atrás).
       </p>
 
       {list.length === 0 ? (
@@ -318,7 +334,8 @@ function RadarDuo({ duo, server, now, names, user, isTracked, onTrack, onSave })
         <TagBadges tags={duo.tags} />
         <span className="text-muted-foreground">
           <Swords className="inline h-3 w-3 mr-1 text-emerald-400" />
-          {duo.kills} {duo.kills === 1 ? 'kill vista' : 'kills vistas'} · última {timeAgo(duo.time, now)}
+          {duo.kills} {duo.kills === 1 ? 'kill vista' : 'kills vistas'} · última {timeAgo(duo.time, now)} · fama{' '}
+          <span className={duo.fameOk ? 'text-primary' : 'text-red-400'}>{formatFame(e.TotalVictimKillFame)}</span>
         </span>
         <span className="text-muted-foreground truncate">
           · mató a <span className="text-foreground">{e.Victim.Name}</span> (IP {formatNumber(e.Victim.AverageItemPower)})

@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom';
 import { AppNavbar } from './AppNavbar';
+import { IslandAlerts } from '@/components/islands/IslandAlerts';
 
 function AppFooter() {
   return (
@@ -13,6 +14,7 @@ export function AppLayout() {
   return (
     <div className="flex flex-col h-screen">
       <AppNavbar />
+      <IslandAlerts />
       <main className="flex-1 overflow-y-auto overflow-x-hidden">
         <Outlet />
       </main>

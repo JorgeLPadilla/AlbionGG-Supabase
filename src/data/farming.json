@@ -1,0 +1,1186 @@
+{
+ "crops": [
+  {
+   "id": "T1_FARM_CARROT_SEED",
+   "product": "T1_CARROT",
+   "name": "Zanahorias",
+   "seedName": "Semillas de zanahoria",
+   "tier": 1,
+   "parcel": "FARM",
+   "growMins": 1320,
+   "seedChancePct": 0,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 200
+   }
+  },
+  {
+   "id": "T2_FARM_BEAN_SEED",
+   "product": "T2_BEAN",
+   "name": "Frijoles",
+   "seedName": "Semillas de frijoles",
+   "tier": 2,
+   "parcel": "FARM",
+   "growMins": 1320,
+   "seedChancePct": 33.3,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 133.3
+   }
+  },
+  {
+   "id": "T3_FARM_WHEAT_SEED",
+   "product": "T3_WHEAT",
+   "name": "Manojo de trigo",
+   "seedName": "Semillas de trigo",
+   "tier": 3,
+   "parcel": "FARM",
+   "growMins": 1320,
+   "seedChancePct": 60,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 80
+   }
+  },
+  {
+   "id": "T4_FARM_TURNIP_SEED",
+   "product": "T4_TURNIP",
+   "name": "Rábanos",
+   "seedName": "Semillas de rábano",
+   "tier": 4,
+   "parcel": "FARM",
+   "growMins": 1320,
+   "seedChancePct": 73.3,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 53.3
+   }
+  },
+  {
+   "id": "T5_FARM_CABBAGE_SEED",
+   "product": "T5_CABBAGE",
+   "name": "Coles",
+   "seedName": "Semillas de col",
+   "tier": 5,
+   "parcel": "FARM",
+   "growMins": 1320,
+   "seedChancePct": 80,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 40
+   }
+  },
+  {
+   "id": "T6_FARM_POTATO_SEED",
+   "product": "T6_POTATO",
+   "name": "Patatas",
+   "seedName": "Semillas de patata",
+   "tier": 6,
+   "parcel": "FARM",
+   "growMins": 1320,
+   "seedChancePct": 86.7,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 26.7
+   }
+  },
+  {
+   "id": "T7_FARM_CORN_SEED",
+   "product": "T7_CORN",
+   "name": "Fardo de maíz",
+   "seedName": "Semillas de maíz",
+   "tier": 7,
+   "parcel": "FARM",
+   "growMins": 1320,
+   "seedChancePct": 91.1,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 17.8
+   }
+  },
+  {
+   "id": "T8_FARM_PUMPKIN_SEED",
+   "product": "T8_PUMPKIN",
+   "name": "Calabaza",
+   "seedName": "Semillas de calabaza",
+   "tier": 8,
+   "parcel": "FARM",
+   "growMins": 1320,
+   "seedChancePct": 93.3,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 13.3
+   }
+  },
+  {
+   "id": "T2_FARM_AGARIC_SEED",
+   "product": "T2_AGARIC",
+   "name": "Agárico arcano",
+   "seedName": "Semillas de agárico arcano",
+   "tier": 2,
+   "parcel": "GARDEN",
+   "growMins": 1320,
+   "seedChancePct": 33.3,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 133.3
+   }
+  },
+  {
+   "id": "T3_FARM_COMFREY_SEED",
+   "product": "T3_COMFREY",
+   "name": "Consuelda hojabrillante",
+   "seedName": "Semillas de consuelda hojabrillante",
+   "tier": 3,
+   "parcel": "GARDEN",
+   "growMins": 1320,
+   "seedChancePct": 60,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 80
+   }
+  },
+  {
+   "id": "T4_FARM_BURDOCK_SEED",
+   "product": "T4_BURDOCK",
+   "name": "Bardana almenada",
+   "seedName": "Semillas de bardana almenada",
+   "tier": 4,
+   "parcel": "GARDEN",
+   "growMins": 1320,
+   "seedChancePct": 73.3,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 53.3
+   }
+  },
+  {
+   "id": "T5_FARM_TEASEL_SEED",
+   "product": "T5_TEASEL",
+   "name": "Cardo de dragón",
+   "seedName": "Semillas de cardo de dragón",
+   "tier": 5,
+   "parcel": "GARDEN",
+   "growMins": 1320,
+   "seedChancePct": 80,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 40
+   }
+  },
+  {
+   "id": "T6_FARM_FOXGLOVE_SEED",
+   "product": "T6_FOXGLOVE",
+   "name": "Dedalera elusiva",
+   "seedName": "Semillas de dedalera elusiva",
+   "tier": 6,
+   "parcel": "GARDEN",
+   "growMins": 1320,
+   "seedChancePct": 86.7,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 26.7
+   }
+  },
+  {
+   "id": "T7_FARM_MULLEIN_SEED",
+   "product": "T7_MULLEIN",
+   "name": "Gordolobo de fuego",
+   "seedName": "Semillas de gordolobo de fuego",
+   "tier": 7,
+   "parcel": "GARDEN",
+   "growMins": 1320,
+   "seedChancePct": 91.1,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 17.8
+   }
+  },
+  {
+   "id": "T8_FARM_YARROW_SEED",
+   "product": "T8_YARROW",
+   "name": "Milenrama demoníaca",
+   "seedName": "Semillas de milenrama demoníaca",
+   "tier": 8,
+   "parcel": "GARDEN",
+   "growMins": 1320,
+   "seedChancePct": 93.3,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 13.3
+   }
+  }
+ ],
+ "animals": [
+  {
+   "id": "T5_FARM_MOABIRD_FW_BRIDGEWATCH_BABY",
+   "grownId": "T5_FARM_MOABIRD_FW_BRIDGEWATCH_GROWN",
+   "name": "Ave moa domada",
+   "babyName": "Cría de Ave moa",
+   "tier": 5,
+   "species": "moabird",
+   "parcel": "CAGE",
+   "growMins": 8400,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 3,
+    "cycleMins": 1320,
+    "bonusPct": 10
+   }
+  },
+  {
+   "id": "T5_FARM_OWL_FW_BRECILIEN_BABY",
+   "grownId": "T5_FARM_OWL_FW_BRECILIEN_GROWN",
+   "name": "Búho místico domado",
+   "babyName": "Buhito místico",
+   "tier": 5,
+   "species": "owl",
+   "parcel": "CAGE",
+   "growMins": 8400,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 3,
+    "cycleMins": 1320,
+    "bonusPct": 10
+   }
+  },
+  {
+   "id": "T5_FARM_RAM_FW_MARTLOCK_BABY",
+   "grownId": "T5_FARM_RAM_FW_MARTLOCK_GROWN",
+   "name": "Carnero cimarrón domado",
+   "babyName": "Cordero de carnero cimarrón",
+   "tier": 5,
+   "species": "ram",
+   "parcel": "CAGE",
+   "growMins": 8400,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 3,
+    "cycleMins": 1320,
+    "bonusPct": 10
+   }
+  },
+  {
+   "id": "T5_FARM_COUGAR_BABY",
+   "grownId": "T5_FARM_COUGAR_GROWN",
+   "name": "Garrapresta domado",
+   "babyName": "Cachorro de garrapresta",
+   "tier": 5,
+   "species": "cougar",
+   "parcel": "CAGE",
+   "growMins": 8400,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 3,
+    "cycleMins": 1320,
+    "bonusPct": 10
+   }
+  },
+  {
+   "id": "T5_FARM_DIREBOAR_FW_LYMHURST_BABY",
+   "grownId": "T5_FARM_DIREBOAR_FW_LYMHURST_GROWN",
+   "name": "Jabalí salvaje domado",
+   "babyName": "Jabato salvaje",
+   "tier": 5,
+   "species": "direboar",
+   "parcel": "CAGE",
+   "growMins": 8400,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 3,
+    "cycleMins": 1320,
+    "bonusPct": 10
+   }
+  },
+  {
+   "id": "T5_FARM_GREYWOLF_FW_CAERLEON_BABY",
+   "grownId": "T5_FARM_GREYWOLF_FW_CAERLEON_GROWN",
+   "name": "Lobo gris de élite domado",
+   "babyName": "Cachorro de lobo gris de Caerleon",
+   "tier": 5,
+   "species": "direwolf",
+   "parcel": "CAGE",
+   "growMins": 8400,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 3,
+    "cycleMins": 1320,
+    "bonusPct": 10
+   }
+  },
+  {
+   "id": "T5_FARM_DIREBEAR_FW_FORTSTERLING_BABY",
+   "grownId": "T5_FARM_DIREBEAR_FW_FORTSTERLING_GROWN",
+   "name": "Oso de invierno domado",
+   "babyName": "Cachorro de oso de invierno",
+   "tier": 5,
+   "species": "direbear",
+   "parcel": "CAGE",
+   "growMins": 8400,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 3,
+    "cycleMins": 1320,
+    "bonusPct": 10
+   }
+  },
+  {
+   "id": "T5_FARM_SWAMPDRAGON_FW_THETFORD_BABY",
+   "grownId": "T5_FARM_SWAMPDRAGON_FW_THETFORD_GROWN",
+   "name": "Salamandra de pantano domada",
+   "babyName": "Cría de Salamandra de pantano",
+   "tier": 5,
+   "species": "swampdragon",
+   "parcel": "CAGE",
+   "growMins": 8400,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 3,
+    "cycleMins": 1320,
+    "bonusPct": 10
+   }
+  },
+  {
+   "id": "T5_FARM_SPIDER_HELL_BABY",
+   "grownId": "T5_FARM_SPIDER_HELL_GROWN",
+   "name": "Tejedor de Infiernos Domado",
+   "babyName": "Tejedor de Infiernos Bebé",
+   "tier": 5,
+   "species": "spider",
+   "parcel": "CAGE",
+   "growMins": 8400,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 3,
+    "cycleMins": 1320,
+    "bonusPct": 10
+   }
+  },
+  {
+   "id": "T6_FARM_DIREWOLF_BABY",
+   "grownId": "T6_FARM_DIREWOLF_GROWN",
+   "name": "Huargo domado",
+   "babyName": "Cachorro de huargo",
+   "tier": 6,
+   "species": "direwolf",
+   "parcel": "CAGE",
+   "growMins": 11280,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 4,
+    "cycleMins": 1320,
+    "bonusPct": 6
+   }
+  },
+  {
+   "id": "T7_FARM_SWAMPDRAGON_BABY",
+   "grownId": "T7_FARM_SWAMPDRAGON_GROWN",
+   "name": "Dragón de pantano domado",
+   "babyName": "Cría de dragón de pantano",
+   "tier": 7,
+   "species": "swampdragon",
+   "parcel": "CAGE",
+   "growMins": 14160,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 5,
+    "cycleMins": 1320,
+    "bonusPct": 4
+   }
+  },
+  {
+   "id": "T7_FARM_DIREBOAR_BABY",
+   "grownId": "T7_FARM_DIREBOAR_GROWN",
+   "name": "Jabalí domado",
+   "babyName": "Jabato",
+   "tier": 7,
+   "species": "direboar",
+   "parcel": "CAGE",
+   "growMins": 14160,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 5,
+    "cycleMins": 1320,
+    "bonusPct": 4
+   }
+  },
+  {
+   "id": "T8_FARM_MOABIRD_FW_BRIDGEWATCH_BABY",
+   "grownId": "T8_FARM_MOABIRD_FW_BRIDGEWATCH_GROWN",
+   "name": "Ave de terror de élite domada",
+   "babyName": "Cría de ave de terror de élite",
+   "tier": 8,
+   "species": "moabird",
+   "parcel": "CAGE",
+   "growMins": 17040,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.5
+   }
+  },
+  {
+   "id": "T8_FARM_OWL_FW_BRECILIEN_BABY",
+   "grownId": "T8_FARM_OWL_FW_BRECILIEN_GROWN",
+   "name": "Búho místico de élite domado",
+   "babyName": "Buhito místico de élite",
+   "tier": 8,
+   "species": "owl",
+   "parcel": "CAGE",
+   "growMins": 17040,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.5
+   }
+  },
+  {
+   "id": "T8_FARM_RAM_FW_MARTLOCK_BABY",
+   "grownId": "T8_FARM_RAM_FW_MARTLOCK_GROWN",
+   "name": "Carnero cimarrón de élite domado",
+   "babyName": "Cordero de carnero cimarrón de élite",
+   "tier": 8,
+   "species": "ram",
+   "parcel": "CAGE",
+   "growMins": 17040,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.5
+   }
+  },
+  {
+   "id": "T8_FARM_RABBIT_EASTER_BABY_DARK",
+   "grownId": "T8_FARM_RABBIT_EASTER_GROWN_DARK",
+   "name": "Conejo de Caerleon \"domado\"",
+   "babyName": "Huevo de conejo espeluznante",
+   "tier": 8,
+   "species": "rabbit",
+   "parcel": "CAGE",
+   "growMins": 2640,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 10
+   }
+  },
+  {
+   "id": "T8_FARM_RABBIT_EASTER_BABY",
+   "grownId": "T8_FARM_RABBIT_EASTER_GROWN",
+   "name": "Conejo primaveral domado",
+   "babyName": "Huevito de conejo primaveral",
+   "tier": 8,
+   "species": "rabbit",
+   "parcel": "CAGE",
+   "growMins": 2640,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 10
+   }
+  },
+  {
+   "id": "T8_FARM_DRAKE_BABY",
+   "grownId": "T8_FARM_DRAKE_GROWN",
+   "name": "Draco Ala de Fuego Domado",
+   "babyName": "Huevo de Draco Ala de Fuego",
+   "tier": 8,
+   "species": "drake",
+   "parcel": "CAGE",
+   "growMins": 40080,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 14,
+    "cycleMins": 1320,
+    "bonusPct": 0.4
+   }
+  },
+  {
+   "id": "T8_FARM_DIREBOAR_FW_LYMHURST_BABY",
+   "grownId": "T8_FARM_DIREBOAR_FW_LYMHURST_GROWN",
+   "name": "Jabalí salvaje de élite domado",
+   "babyName": "Jabato salvaje de élite",
+   "tier": 8,
+   "species": "direboar",
+   "parcel": "CAGE",
+   "growMins": 17040,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.5
+   }
+  },
+  {
+   "id": "T8_FARM_DIREWOLF_BABY",
+   "grownId": "T8_FARM_DIREWOLF_GROWN",
+   "name": "Lobo fantasma domado",
+   "babyName": "Cachorro de lobo fantasma",
+   "tier": 8,
+   "species": "direwolf",
+   "parcel": "CAGE",
+   "growMins": 17040,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.5
+   }
+  },
+  {
+   "id": "T8_FARM_GREYWOLF_FW_CAERLEON_BABY",
+   "grownId": "T8_FARM_GREYWOLF_FW_CAERLEON_GROWN",
+   "name": "Lobo gris de élite domado",
+   "babyName": "Cachorro de lobo gris de élite",
+   "tier": 8,
+   "species": "direwolf",
+   "parcel": "CAGE",
+   "growMins": 17040,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.5
+   }
+  },
+  {
+   "id": "T8_FARM_MAMMOTH_BABY",
+   "grownId": "T8_FARM_MAMMOTH_GROWN",
+   "name": "Mamut domado",
+   "babyName": "Cría de mamut",
+   "tier": 8,
+   "species": "mammoth",
+   "parcel": "CAGE",
+   "growMins": 17040,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.5
+   }
+  },
+  {
+   "id": "T8_FARM_DIREBEAR_FW_FORTSTERLING_BABY",
+   "grownId": "T8_FARM_DIREBEAR_FW_FORTSTERLING_GROWN",
+   "name": "Oso de invierno de élite domado",
+   "babyName": "Cachorro de oso de invierno de élite",
+   "tier": 8,
+   "species": "direbear",
+   "parcel": "CAGE",
+   "growMins": 17040,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.5
+   }
+  },
+  {
+   "id": "T8_FARM_DIREBEAR_BABY",
+   "grownId": "T8_FARM_DIREBEAR_GROWN",
+   "name": "Oso gigante domado",
+   "babyName": "Cría de oso gigante",
+   "tier": 8,
+   "species": "direbear",
+   "parcel": "CAGE",
+   "growMins": 17040,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.5
+   }
+  },
+  {
+   "id": "T8_FARM_SWAMPDRAGON_FW_THETFORD_BABY",
+   "grownId": "T8_FARM_SWAMPDRAGON_FW_THETFORD_GROWN",
+   "name": "Salamandra de pantano de élite domada",
+   "babyName": "Cría de salamandra de pantano de élite",
+   "tier": 8,
+   "species": "swampdragon",
+   "parcel": "CAGE",
+   "growMins": 17040,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.5
+   }
+  },
+  {
+   "id": "T8_FARM_SPIDER_HELL_BABY",
+   "grownId": "T8_FARM_SPIDER_HELL_GROWN",
+   "name": "Tejedor de Almas Domado",
+   "babyName": "Tejedor de Almas Bebé",
+   "tier": 8,
+   "species": "spider",
+   "parcel": "CAGE",
+   "growMins": 17040,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.5
+   }
+  },
+  {
+   "id": "T3_FARM_OX_BABY",
+   "grownId": "T3_FARM_OX_GROWN",
+   "name": "Buey del obrero",
+   "babyName": "Becerro del obrero",
+   "tier": 3,
+   "species": "ox",
+   "parcel": "PASTURE",
+   "growMins": 2640,
+   "offspringChancePct": 84,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 20
+   }
+  },
+  {
+   "id": "T3_FARM_HORSE_BABY",
+   "grownId": "T3_FARM_HORSE_GROWN",
+   "name": "Caballo del obrero",
+   "babyName": "Potro del obrero",
+   "tier": 3,
+   "species": "horse",
+   "parcel": "PASTURE",
+   "growMins": 2640,
+   "offspringChancePct": 84,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 20
+   }
+  },
+  {
+   "id": "T3_FARM_CHICKEN_BABY",
+   "grownId": "T3_FARM_CHICKEN_GROWN",
+   "name": "Pollo",
+   "babyName": "Pollitos",
+   "tier": 3,
+   "species": "chicken",
+   "parcel": "PASTURE",
+   "growMins": 2640,
+   "offspringChancePct": 60,
+   "product": "T3_EGG",
+   "productName": "Huevos de gallina",
+   "productMins": 1320,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 80
+   }
+  },
+  {
+   "id": "T4_FARM_OX_BABY",
+   "grownId": "T4_FARM_OX_GROWN",
+   "name": "Buey del iniciado",
+   "babyName": "Becerro del iniciado",
+   "tier": 4,
+   "species": "ox",
+   "parcel": "PASTURE",
+   "growMins": 5520,
+   "offspringChancePct": 78.7,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 2,
+    "cycleMins": 1320,
+    "bonusPct": 13.3
+   }
+  },
+  {
+   "id": "T4_FARM_HORSE_BABY",
+   "grownId": "T4_FARM_HORSE_GROWN",
+   "name": "Caballo del iniciado",
+   "babyName": "Potro del iniciado",
+   "tier": 4,
+   "species": "horse",
+   "parcel": "PASTURE",
+   "growMins": 5520,
+   "offspringChancePct": 78.7,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 2,
+    "cycleMins": 1320,
+    "bonusPct": 13.3
+   }
+  },
+  {
+   "id": "T4_FARM_GOAT_BABY",
+   "grownId": "T4_FARM_GOAT_GROWN",
+   "name": "Cabra",
+   "babyName": "Cabrito",
+   "tier": 4,
+   "species": "goat",
+   "parcel": "PASTURE",
+   "growMins": 2640,
+   "offspringChancePct": 73.3,
+   "product": "T4_MILK",
+   "productName": "Leche de cabra",
+   "productMins": 1320,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 53.3
+   }
+  },
+  {
+   "id": "T4_FARM_GIANTSTAG_BABY",
+   "grownId": "T4_FARM_GIANTSTAG_GROWN",
+   "name": "Ciervo gigante domado del iniciado",
+   "babyName": "Cervatillo del iniciado",
+   "tier": 4,
+   "species": "giantstag",
+   "parcel": "PASTURE",
+   "growMins": 5520,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 2,
+    "cycleMins": 1320,
+    "bonusPct": 17.5
+   }
+  },
+  {
+   "id": "T5_FARM_OX_BABY",
+   "grownId": "T5_FARM_OX_GROWN",
+   "name": "Buey del experto",
+   "babyName": "Becerro del experto",
+   "tier": 5,
+   "species": "ox",
+   "parcel": "PASTURE",
+   "growMins": 8400,
+   "offspringChancePct": 78.7,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 3,
+    "cycleMins": 1320,
+    "bonusPct": 8.9
+   }
+  },
+  {
+   "id": "T5_FARM_HORSE_BABY",
+   "grownId": "T5_FARM_HORSE_GROWN",
+   "name": "Caballo del experto",
+   "babyName": "Potro del experto",
+   "tier": 5,
+   "species": "horse",
+   "parcel": "PASTURE",
+   "growMins": 8400,
+   "offspringChancePct": 78.7,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 3,
+    "cycleMins": 1320,
+    "bonusPct": 8.9
+   }
+  },
+  {
+   "id": "T5_FARM_GOOSE_BABY",
+   "grownId": "T5_FARM_GOOSE_GROWN",
+   "name": "Ganso",
+   "babyName": "Ansarino",
+   "tier": 5,
+   "species": "goose",
+   "parcel": "PASTURE",
+   "growMins": 2640,
+   "offspringChancePct": 80,
+   "product": "T5_EGG",
+   "productName": "Huevos de ganso",
+   "productMins": 1320,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 40
+   }
+  },
+  {
+   "id": "T6_FARM_GIANTSTAG_MOOSE_BABY",
+   "grownId": "T6_FARM_GIANTSTAG_MOOSE_GROWN",
+   "name": "Alce domado",
+   "babyName": "Cría de alce",
+   "tier": 6,
+   "species": "moose",
+   "parcel": "PASTURE",
+   "growMins": 11280,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 4,
+    "cycleMins": 1320,
+    "bonusPct": 6
+   }
+  },
+  {
+   "id": "T6_FARM_OX_BABY",
+   "grownId": "T6_FARM_OX_GROWN",
+   "name": "Buey del maestro",
+   "babyName": "Becerro del maestro",
+   "tier": 6,
+   "species": "ox",
+   "parcel": "PASTURE",
+   "growMins": 11280,
+   "offspringChancePct": 81,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 4,
+    "cycleMins": 1320,
+    "bonusPct": 5.9
+   }
+  },
+  {
+   "id": "T6_FARM_HORSE_BABY",
+   "grownId": "T6_FARM_HORSE_GROWN",
+   "name": "Caballo del maestro",
+   "babyName": "Potro del maestro",
+   "tier": 6,
+   "species": "horse",
+   "parcel": "PASTURE",
+   "growMins": 11280,
+   "offspringChancePct": 81,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 4,
+    "cycleMins": 1320,
+    "bonusPct": 5.9
+   }
+  },
+  {
+   "id": "T6_FARM_GIANTSTAG_BABY",
+   "grownId": "T6_FARM_GIANTSTAG_GROWN",
+   "name": "Ciervo gigante domado del maestro",
+   "babyName": "Cervatillo del maestro",
+   "tier": 6,
+   "species": "giantstag",
+   "parcel": "PASTURE",
+   "growMins": 11280,
+   "offspringChancePct": 0,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 4,
+    "cycleMins": 1320,
+    "bonusPct": 6
+   }
+  },
+  {
+   "id": "T6_FARM_SHEEP_BABY",
+   "grownId": "T6_FARM_SHEEP_GROWN",
+   "name": "Oveja",
+   "babyName": "Cordero",
+   "tier": 6,
+   "species": "sheep",
+   "parcel": "PASTURE",
+   "growMins": 2640,
+   "offspringChancePct": 86.7,
+   "product": "T6_MILK",
+   "productName": "Leche de oveja",
+   "productMins": 1320,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 26.7
+   }
+  },
+  {
+   "id": "T7_FARM_OX_BABY",
+   "grownId": "T7_FARM_OX_GROWN",
+   "name": "Buey del gran maestro",
+   "babyName": "Becerro del gran maestro",
+   "tier": 7,
+   "species": "ox",
+   "parcel": "PASTURE",
+   "growMins": 14160,
+   "offspringChancePct": 84.2,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 5,
+    "cycleMins": 1320,
+    "bonusPct": 4
+   }
+  },
+  {
+   "id": "T7_FARM_HORSE_BABY",
+   "grownId": "T7_FARM_HORSE_GROWN",
+   "name": "Caballo del gran maestro",
+   "babyName": "Potro del gran maestro",
+   "tier": 7,
+   "species": "horse",
+   "parcel": "PASTURE",
+   "growMins": 14160,
+   "offspringChancePct": 84.2,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 5,
+    "cycleMins": 1320,
+    "bonusPct": 4
+   }
+  },
+  {
+   "id": "T7_FARM_PIG_BABY",
+   "grownId": "T7_FARM_PIG_GROWN",
+   "name": "Cerdo",
+   "babyName": "Lechón",
+   "tier": 7,
+   "species": "pig",
+   "parcel": "PASTURE",
+   "growMins": 2640,
+   "offspringChancePct": 91.1,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 17.8
+   }
+  },
+  {
+   "id": "T8_FARM_OX_BABY",
+   "grownId": "T8_FARM_OX_GROWN",
+   "name": "Buey del anciano",
+   "babyName": "Becerro del anciano",
+   "tier": 8,
+   "species": "ox",
+   "parcel": "PASTURE",
+   "growMins": 17040,
+   "offspringChancePct": 87.4,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.6
+   }
+  },
+  {
+   "id": "T8_FARM_HORSE_BABY",
+   "grownId": "T8_FARM_HORSE_GROWN",
+   "name": "Caballo del anciano",
+   "babyName": "Potro del anciano",
+   "tier": 8,
+   "species": "horse",
+   "parcel": "PASTURE",
+   "growMins": 17040,
+   "offspringChancePct": 87.4,
+   "product": null,
+   "productName": null,
+   "productMins": null,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 6,
+    "cycleMins": 1320,
+    "bonusPct": 2.6
+   }
+  },
+  {
+   "id": "T8_FARM_COW_BABY",
+   "grownId": "T8_FARM_COW_GROWN",
+   "name": "Vaca",
+   "babyName": "Ternero",
+   "tier": 8,
+   "species": "cow",
+   "parcel": "PASTURE",
+   "growMins": 2640,
+   "offspringChancePct": 93.3,
+   "product": "T8_MILK",
+   "productName": "Leche de vaca",
+   "productMins": 1320,
+   "focus": {
+    "cost": 1000,
+    "maxCycles": 1,
+    "cycleMins": 1320,
+    "bonusPct": 13.3
+   }
+  }
+ ]
+}

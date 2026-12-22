@@ -17,6 +17,10 @@ import KillboardPage from '@/pages/KillboardPage';
 import TrackedPlayersPage from '@/pages/TrackedPlayersPage';
 import RadarPage from '@/pages/RadarPage';
 import ScoutedPage from '@/pages/ScoutedPage';
+import IslandsPage from '@/pages/IslandsPage';
+import IslandDetailPage from '@/pages/IslandDetailPage';
+import CraftingPage from '@/pages/CraftingPage';
+import AvalonMapsPage from '@/pages/AvalonMapsPage';
 
 // Página a la que volver después de iniciar sesión (p. ej. un enlace de invitación).
 const AFTER_LOGIN = 'albion-after-login';
@@ -73,6 +77,10 @@ export default function App() {
             <Route path="/killboard/radar" element={<RadarPage />} />
             <Route path="/killboard/prerastreados" element={<RequireUser><ScoutedPage /></RequireUser>} />
             <Route path="/killboard/:server/:playerId" element={<KillboardPage />} />
+            <Route path="/crafteo" element={<CraftingPage />} />
+            <Route path="/avalon" element={<AvalonMapsPage />} />
+            <Route path="/islas" element={<RequireUser><IslandsPage /></RequireUser>} />
+            <Route path="/islas/:id" element={<RequireUser><IslandDetailPage /></RequireUser>} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

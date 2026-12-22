@@ -32,14 +32,35 @@ export function duoTags(members) {
 
 export const pairKey = (a, b) => [a, b].sort().join('|');
 
+// Fama normal de una kill según el IP de la víctima (ajustada con kills reales de dúos en mundo abierto:
+// ~23k con IP 1100, ~35k con IP 1250). En zonas no letales la kill da 0 de fama, y en zonas naranjas o
+// reducidas da muchísimo menos de lo esperado para ese equipo.
+const expectedFame = (ip) => 23000 * Math.exp(0.0028 * (ip - 1100));
+export function fameOk(e) {
+  const fame = e.TotalVictimKillFame ?? 0;
+  if (fame <= 0) return false;
+  const ip = e.Victim?.AverageItemPower ?? 0;
+  return !ip || fame >= 0.2 * expectedFame(ip);
+}
+
 // Un dúo es un grupo de exactamente 2 jugadores del lado del asesino (aunque en esa kill solo pegara uno).
+// Si en la kill participó alguien de fuera del dúo, se ignora: tarde o temprano matarán solos.
 export function duoFromEvent(e) {
   if (e.groupMemberCount !== 2 || e.GroupMembers?.length !== 2) return null;
+  const groupIds = new Set(e.GroupMembers.map((m) => m.Id));
+  if ((e.Participants ?? []).some((p) => !groupIds.has(p.Id))) return null;
   const parts = new Map((e.Participants ?? []).map((p) => [p.Id, p]));
   // Se usa el equipo del participante si pegó (es el más fiel); si no, el del grupo.
   const members = e.GroupMembers.map((m) => ({ ...m, ...(parts.get(m.Id) ?? {}) }));
   members.sort((x, y) => (y.Id === e.Killer.Id) - (x.Id === e.Killer.Id)); // asesino primero
-  return { key: pairKey(members[0].Id, members[1].Id), members, event: e, time: eventTime(e), tags: duoTags(members) };
+  return {
+    key: pairKey(members[0].Id, members[1].Id),
+    members,
+    event: e,
+    time: eventTime(e),
+    tags: duoTags(members),
+    fameOk: fameOk(e),
+  };
 }
 
 const fold = (s) => (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -48,7 +69,8 @@ const fold = (s) => (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 export function matchesFilters(duo, { preset, weapon1, weapon2, minIp }, names) {
   if (preset === 'healer' && !duo.tags.includes('healer')) return false;
   if (preset === 'oneshot' && !duo.tags.includes('oneshot')) return false;
-  if (minIp && duo.members.some((m) => (m.AverageItemPower ?? 0) < minIp)) return false;
+  // El IP solo se conoce de quien pegó: el compañero que no participó viene en 0 y no cuenta.
+  if (minIp && duo.members.some((m) => m.AverageItemPower > 0 && m.AverageItemPower < minIp)) return false;
   const w = duo.members.map((m) => fold(names?.[weaponBase(weaponOf(m))] ?? weaponBase(weaponOf(m))));
   const q1 = fold(weapon1).trim();
   const q2 = fold(weapon2).trim();
