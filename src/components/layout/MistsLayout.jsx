@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { QuickProfileContext } from '@/components/killboard/QuickProfile';
 import { QuickProfilePanel } from '@/components/killboard/QuickProfilePanel';
+import { loadItemNames } from '@/lib/itemNames';
 import { RadarProvider } from '@/components/killboard/RadarProvider';
 
 // Módulo Duo Mists (radar, rastreados, pre-rastreados y killboard). El radar vive aquí y no en su página:
@@ -14,6 +15,8 @@ export function MistsLayout() {
   const open = useCallback((server, members) => setTarget({ server, members }), []);
   const close = useCallback(() => setTarget(null), []);
   useEffect(() => close(), [pathname, close]);
+  // Se adelanta la descarga para que el primer tooltip ya salga con nombre.
+  useEffect(() => void loadItemNames().catch(() => {}), []);
 
   const quick = useMemo(() => ({ enabled, open, close, target }), [enabled, open, close, target]);
   return (

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ItemTooltip } from '@/components/builds/ItemIcon';
 import { eventItemImage, itemTierLabel } from '@/lib/killboard';
+import { itemName, useItemNames } from '@/lib/itemNames';
 import { cn } from '@/lib/utils';
 
 const QUALITY = { 1: 'Normal', 2: 'Bueno', 3: 'Notable', 4: 'Sobresaliente', 5: 'Obra maestra' };
@@ -11,6 +12,7 @@ export function EventItem({ item, size = 44, names, className, ghost = false, sh
   const ref = useRef(null);
   const [anchor, setAnchor] = useState(null);
   const [broken, setBroken] = useState(false);
+  useItemNames(!!anchor);
 
   if (!item?.Type) {
     return (
@@ -23,10 +25,10 @@ export function EventItem({ item, size = 44, names, className, ghost = false, sh
 
   const tier = itemTierLabel(item.Type);
   const baseId = item.Type.split('@')[0];
-  const name = names?.[baseId]?.name_es || names?.[baseId]?.name_en;
+  const name = names?.[baseId]?.name_es || names?.[baseId]?.name_en || itemName(baseId) || 'Ítem sin nombre';
   const tip = ghost
-    ? `${name ?? baseId} · arma a dos manos, sin segunda mano`
-    : [name ?? baseId, tier, QUALITY[item.Quality]].filter(Boolean).join(' · ') + (item.Count > 1 ? ` ×${item.Count}` : '');
+    ? `${name} · arma a dos manos, sin segunda mano`
+    : [name, tier, QUALITY[item.Quality]].filter(Boolean).join(' · ') + (item.Count > 1 ? ` ×${item.Count}` : '');
 
   const show = () => {
     const r = ref.current?.getBoundingClientRect();
@@ -78,12 +80,23 @@ const isTwoHanded = (item) => /^T\d_2H_/.test(item?.Type ?? '');
 
 // Ranura del equipo lista para pintar. Si el arma es a dos manos y no hay segunda mano,
 // se repite el arma atenuada para que se vea que esa ranura está bloqueada.
-export function GearSlot({ equipment, slot, size, names }) {
+export function GearSlot({ equipment, slot, size, names, showTier }) {
   const item = equipment?.[slot];
   if (slot === 'OffHand' && !item?.Type && isTwoHanded(equipment?.MainHand)) {
     return <EventItem item={equipment.MainHand} size={size} names={names} ghost />;
   }
-  return <EventItem item={item} size={size} names={names} />;
+  return <EventItem item={item} size={size} names={names} showTier={showTier} />;
+}
+
+// Ranura con el tier debajo en vez de encima, para íconos chicos donde la etiqueta taparía la imagen.
+export function CaptionedSlot({ equipment, slot, size }) {
+  const tier = itemTierLabel(equipment?.[slot]?.Type);
+  return (
+    <span className="flex shrink-0 flex-col items-center">
+      <GearSlot equipment={equipment} slot={slot} size={size} showTier={false} />
+      <span className="h-3 text-[11px] font-bold leading-3 text-foreground/90">{tier?.slice(1)}</span>
+    </span>
+  );
 }
 
 export function EquipmentRow({ equipment, names, size = 40 }) {

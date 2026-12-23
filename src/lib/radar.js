@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { eventTime } from '@/lib/killboard';
+import { loadItemNames } from '@/lib/itemNames';
 
 // Armas que el usuario considera de combo oneshot (sin el tier): no significa que siempre lo
 // jueguen así, solo que vale la pena guardarlos para revisarlos.
@@ -89,6 +90,18 @@ const PARTNER_TTL = 3 * 3600e3; // cuánto se confía en una pareja vista
 const SAME_FIGHT = 90e3; // dos muertes contra el mismo grupo en este lapso son la misma pelea
 const SAME_DUO = 10 * 60e3; // los dos del dúo pueden caer con minutos de diferencia
 export const MAX_KILLER_GROUP = 5; // los grupos grandes son ZvZ
+
+// Quiénes hicieron la kill: primero el del golpe final, luego los que participaron y al final
+// los del grupo que no participaron (de esos la API da, si acaso, el arma). A estos se les completa el equipo
+// con las otras muertes de la misma pelea (`others`).
+export function killersIn(e, others = []) {
+  const byId = new Map();
+  for (const p of [e.Killer, ...(e.Participants ?? []), ...(e.GroupMembers ?? [])]) {
+    if (p?.Id && p.Id !== e.Victim.Id && !byId.has(p.Id)) byId.set(p.Id, p);
+  }
+  const known = others.flatMap((o) => [o.Killer, ...(o.Participants ?? [])]).filter((p) => p?.AverageItemPower > 0);
+  return [...byId.values()].map((k) => (k.AverageItemPower > 0 ? k : (known.find((p) => p.Id === k.Id) ?? k)));
+}
 
 // Junta las muertes en dúos. La API no dice el grupo de la víctima, así que se deduce:
 // - confirmado: el feed ya vio a la víctima matando en un grupo de 2 (`partners`)
@@ -187,9 +200,15 @@ export async function fetchWeaponNames() {
   if (error) throw error;
   const best = {};
   for (const it of data) if (!best[it.base_id] || it.tier > best[it.base_id].tier) best[it.base_id] = it;
-  weaponNames = Object.fromEntries(
-    Object.values(best).map((it) => [it.base_id, (it.name_es || it.name_en || it.base_id).replace(/\s+del anciano$/i, '')]),
-  );
+  const clean = (name) => name.replace(/\s+del anciano$/i, '');
+  // Al catálogo de builds le faltan algunas armas: se completan con los nombres oficiales de T8.
+  const all = await loadItemNames().catch(() => ({}));
+  weaponNames = {};
+  for (const [id, name] of Object.entries(all)) {
+    const m = /^T8_((?:MAIN|2H)_(?!TOOL).+)$/.exec(id);
+    if (m) weaponNames[m[1]] = clean(name);
+  }
+  for (const it of Object.values(best)) weaponNames[it.base_id] = clean(it.name_es || it.name_en || it.base_id);
   return weaponNames;
 }
 

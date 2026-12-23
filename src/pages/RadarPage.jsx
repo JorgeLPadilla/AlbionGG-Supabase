@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Bookmark, Check, Eye, Pause, Play, RotateCcw, Skull, SlidersHorizontal, Swords } from 'lucide-react';
+import { Bell, BellOff, Bookmark, Check, ChevronDown, Columns2, Eye, Pause, Play, RotateCcw, Rows3, Skull, SlidersHorizontal, Swords } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { selectCls } from '@/components/builds/ItemSelectorDialog';
-import { EventItem, GearSlot } from '@/components/killboard/EventItem';
+import { CaptionedSlot, GearSlot } from '@/components/killboard/EventItem';
 import { EventRecap } from '@/components/killboard/EventRecap';
 import { PRESETS, Segmented } from '@/components/killboard/DuoParts';
 import { useQuickProfile } from '@/components/killboard/QuickProfile';
 import { DEFAULT_FILTERS, beep, useRadar } from '@/components/killboard/RadarProvider';
 import { useAuth } from '@/lib/auth';
 import { SERVERS, formatFame, formatNumber, timeAgo } from '@/lib/killboard';
-import { GEAR_LEVELS, weaponBase, weaponOf } from '@/lib/radar';
+import { GEAR_LEVELS, killersIn, weaponBase, weaponOf } from '@/lib/radar';
 import { cn } from '@/lib/utils';
 
 const GEAR = ['MainHand', 'OffHand', 'Head', 'Armor', 'Shoes', 'Cape', 'Mount'];
+const EXTRA_GEAR = ['Bag', 'Food', 'Potion']; // solo en 1 columna, donde sobra ancho
+const LAYOUT_KEY = 'albion-radar-layout';
 const AGES = [
   { value: 10, label: '10 minutos' },
   { value: 20, label: '20 minutos' },
@@ -38,7 +40,9 @@ export default function RadarPage() {
   const radar = useRadar();
   const { filters, patchFilters, stats, now, list, counts, fallen, paused, setPaused, server } = radar;
   const [view, setView] = useState('duos'); // solo en pantallas angostas, donde no caben las dos columnas
+  const [single, setSingle] = useState(() => localStorage.getItem(LAYOUT_KEY) === 'single');
   const [recap, setRecap] = useState(null);
+  useEffect(() => localStorage.setItem(LAYOUT_KEY, single ? 'single' : 'extended'), [single]);
   const quick = useQuickProfile();
   const soundOn = filters.soundDuo || filters.soundDeath;
 
@@ -63,6 +67,16 @@ export default function RadarPage() {
               {stats.newest && <span className="hidden md:inline">· retraso de la API {minutes(stats.newest, now)} min</span>}
             </span>
           )}
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-2 hidden lg:inline-flex"
+            title={single ? 'Cambiar a vista extendida (2 columnas de dúos)' : 'Cambiar a 1 sola columna de dúos'}
+            onClick={() => setSingle(!single)}
+          >
+            {single ? <Columns2 className="h-4 w-4" /> : <Rows3 className="h-4 w-4" />}
+            {single ? 'Vista extendida' : '1 columna'}
+          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -91,15 +105,15 @@ export default function RadarPage() {
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <section className={cn('min-w-0 flex-1 overflow-y-auto p-2', view !== 'duos' && 'hidden lg:block')}>
+        <section className={cn('min-w-0 flex-1 overflow-y-auto p-2', single && '@container', view !== 'duos' && 'hidden lg:block')}>
           {list.length === 0 ? (
             <p className="py-12 text-center text-sm text-muted-foreground">
               {stats.lastPoll ? 'Ningún dúo con estos filtros todavía. El radar sigue escuchando…' : 'Cargando kills recientes…'}
             </p>
           ) : (
-            <div className="grid gap-1.5 [grid-template-columns:repeat(auto-fill,minmax(min(100%,730px),1fr))]">
+            <div className={cn('grid gap-1.5', !single && '[grid-template-columns:repeat(auto-fill,minmax(min(100%,max(600px,40%)),1fr))]')}>
               {list.map((d) => (
-                <DuoRow key={d.key} duo={d} radar={radar} onKill={() => setRecap({ event: d.event, kind: 'kill', focus: d.event.Killer.Id })} />
+                <DuoRow key={d.key} duo={d} radar={radar} wide={single} onDeath={(event) => setRecap({ event, kind: 'death', focus: event.Victim.Id })} onKill={() => setRecap({ event: d.event, kind: 'kill', focus: d.event.Killer.Id })} />
               ))}
             </div>
           )}
@@ -147,7 +161,7 @@ export default function RadarPage() {
   );
 }
 
-function DuoRow({ duo, radar, onKill }) {
+function DuoRow({ duo, radar, onKill, onDeath, wide }) {
   const { user } = useAuth();
   const quick = useQuickProfile();
   const { server, names, now, isTracked, isFresh, trackPlayers, saveDuo } = radar;
@@ -155,6 +169,8 @@ function DuoRow({ duo, radar, onKill }) {
   const fresh = isFresh(duo.event.EventId);
   const tracked = duo.members.every((m) => isTracked(server, m.Id));
   const dead = duo.deaths.length > 0;
+  const [showKillers, setShowKillers] = useState(false);
+  const lastDeath = dead && duo.deaths.reduce((a, b) => (b.time > a.time ? b : a));
   const selected = quick.target?.members.length === 2 && duo.members.every((m) => quick.target.members.some((x) => x.Id === m.Id));
   const stop = (fn) => (e) => {
     e.stopPropagation();
@@ -186,20 +202,30 @@ function DuoRow({ duo, radar, onKill }) {
       </div>
 
       <div className="min-w-0 flex-1 py-1.5">
-        <div className={cn('grid grid-cols-1 gap-x-3 gap-y-1.5 sm:grid-cols-2', dead && 'opacity-50')}>
+        <div className={cn('space-y-1', dead && 'opacity-50')}>
           {duo.members.map((m) => (
-            <div key={m.Id} className="min-w-0">
-              <p className="flex items-baseline gap-1.5 text-sm">
-                <span className="truncate font-semibold">{m.Name}</span>
-                {m.AverageItemPower > 0 && <span className="shrink-0 text-xs font-bold text-primary">{Math.round(m.AverageItemPower)}</span>}
-                <span className="truncate text-[11px] text-muted-foreground">{names[weaponBase(weaponOf(m))]}</span>
-              </p>
+            <div key={m.Id} className="min-w-0 sm:flex sm:items-center sm:gap-2">
+              {/* Nombre a la izquierda con ancho fijo: las armas de los dos quedan alineadas una sobre otra. */}
+              <div className="flex min-w-0 items-baseline gap-1.5 sm:block sm:w-44 sm:shrink-0 sm:leading-tight">
+                <p className="truncate text-sm font-semibold">{m.Name}</p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {m.AverageItemPower > 0 && <span className="mr-1.5 text-xs font-bold text-primary">{Math.round(m.AverageItemPower)}</span>}
+                  {names[weaponBase(weaponOf(m))]}
+                </p>
+              </div>
               <div className="flex flex-wrap gap-px sm:flex-nowrap">
                 {GEAR.map((slot) =>
                   m.AverageItemPower > 0 || m.Equipment?.[slot]?.Type ? (
-                    <GearSlot key={slot} equipment={m.Equipment} slot={slot} size={44} />
+                    <GearSlot key={slot} equipment={m.Equipment} slot={slot} size={48} />
                   ) : null,
                 )}
+                {wide &&
+                  m.AverageItemPower > 0 &&
+                  EXTRA_GEAR.map((slot) => (
+                    <div key={slot} className="hidden @4xl:block">
+                      <GearSlot equipment={m.Equipment} slot={slot} size={48} />
+                    </div>
+                  ))}
                 {!(m.AverageItemPower > 0) && (
                   <span className="self-center pl-1.5 text-[11px] leading-tight text-muted-foreground">
                     No pegó en la kill: la API solo da su arma
@@ -210,17 +236,18 @@ function DuoRow({ duo, radar, onKill }) {
           ))}
         </div>
         {dead && (
-          <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-red-400">
-            <Skull className="h-3 w-3 shrink-0" />
-            <span className="truncate">
-              {duo.deaths.length === 2
-                ? `Cayeron los dos ${timeAgo(Math.max(...duo.deaths.map((d) => d.time)), now)}`
-                : `Cayó ${duo.deaths[0].event.Victim.Name} ${timeAgo(duo.deaths[0].time, now)}`}{' '}
-              contra {duo.deaths[0].event.Killer.Name}
-            </span>
-          </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="flex items-center gap-1 text-xs font-semibold text-red-400">
+              <Skull className="h-3 w-3 shrink-0" />
+              {duo.deaths.length === 2 ? 'Cayeron los dos' : `Cayó ${lastDeath.event.Victim.Name}`} {timeAgo(lastDeath.time, now)}
+            </p>
+            <KillersToggle open={showKillers} onClick={stop(() => setShowKillers(!showKillers))} />
+            {showKillers && <Killers event={lastDeath.event} others={duo.deaths.map((d) => d.event)} onClick={stop(() => onDeath(lastDeath.event))} className="flex-wrap gap-x-4 gap-y-1" />}
+          </div>
         )}
       </div>
+
+      {wide && <LastKill event={duo.event} onClick={stop(onKill)} />}
 
       <div className="flex shrink-0 flex-col items-center justify-center">
         <IconBtn title={`Ver su última kill: ${duo.event.Victim.Name}, ${formatFame(duo.event.TotalVictimKillFame)} de fama`} onClick={stop(onKill)}>
@@ -246,6 +273,83 @@ function DuoRow({ duo, radar, onKill }) {
   );
 }
 
+// Botón que despliega a quienes hicieron la kill.
+function KillersToggle({ open, onClick, className }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onClick}
+      className={cn(
+        'flex items-center gap-1 rounded-md border border-red-500/50 bg-red-500/15 px-2 py-1 text-xs font-semibold text-red-300 transition-colors hover:border-red-400 hover:bg-red-500/30 hover:text-red-200',
+        className,
+      )}
+    >
+      {open ? 'Ocultar killer' : 'Ver killer'}
+      <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
+    </button>
+  );
+}
+
+const BRIEF = ['MainHand', 'OffHand', 'Head', 'Armor', 'Shoes', 'Cape'];
+
+// Quién los mató, con su set en chico. Al hacer clic se abre el recap de esa muerte.
+// `stacked`: nombre arriba y set a todo el ancho, para la columna angosta de caídos.
+function Killers({ event, others, max = 2, onClick, className, stacked }) {
+  const killers = killersIn(event, others);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Ver el recap de esta muerte"
+      className={cn('flex rounded-md border border-red-500/30 bg-red-500/5 px-2 py-1 text-left transition-colors hover:border-red-400', className)}
+    >
+      {killers.slice(0, max).map((k) => (
+        <span key={k.Id} className={cn('flex min-w-0', stacked ? 'flex-col gap-0.5' : 'items-center gap-1.5')}>
+          <span className={cn('min-w-0 leading-tight', stacked ? 'flex items-baseline gap-1.5' : 'w-24 shrink')}>
+            <span className="block truncate text-xs font-semibold">{k.Name}</span>
+            {k.AverageItemPower > 0 && <span className="block text-[11px] font-bold text-primary">{Math.round(k.AverageItemPower)}</span>}
+          </span>
+          <span className="flex shrink-0 gap-px">
+            {BRIEF.map((slot) =>
+              k.AverageItemPower > 0 || k.Equipment?.[slot]?.Type ? (
+                <CaptionedSlot key={slot} equipment={k.Equipment} slot={slot} size={stacked ? 46 : 40} />
+              ) : null,
+            )}
+            {!k.Equipment?.MainHand?.Type && <span className="text-[11px] text-muted-foreground">equipo sin datos</span>}
+          </span>
+        </span>
+      ))}
+      {killers.length > max && <span className="self-center text-[11px] text-muted-foreground">+{killers.length - max} más</span>}
+    </button>
+  );
+}
+
+// A quién mataron por última vez: ocupa el ancho libre de la vista de 1 columna.
+function LastKill({ event, onClick }) {
+  const v = event.Victim;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Ver el recap de esta kill"
+      className="my-1.5 hidden w-[400px] shrink-0 flex-col justify-center gap-1.5 rounded-md border border-border/60 bg-background/40 px-3 text-left transition-colors hover:border-primary/60 @6xl:flex"
+    >
+      <span className="flex w-full items-baseline gap-1.5 text-xs text-muted-foreground">
+        <span className="shrink-0">Mató a</span>
+        <span className="truncate text-sm font-semibold text-foreground">{v.Name}</span>
+        {v.AverageItemPower > 0 && <span className="shrink-0 font-bold text-primary">{Math.round(v.AverageItemPower)}</span>}
+        <span className="ml-auto shrink-0">{formatFame(event.TotalVictimKillFame)} de fama</span>
+      </span>
+      <span className="flex gap-px">
+        {GEAR.map((slot) => (
+          <GearSlot key={slot} equipment={v.Equipment} slot={slot} size={44} />
+        ))}
+      </span>
+    </button>
+  );
+}
+
 function IconBtn({ className, ...props }) {
   return (
     <button
@@ -258,10 +362,10 @@ function IconBtn({ className, ...props }) {
 
 function FallenCard({ g, radar, onKill }) {
   const quick = useQuickProfile();
+  const [showKillers, setShowKillers] = useState(false);
   const { server, now, isFresh } = radar;
   const last = [...g.fallen.values()].sort((a, b) => b.time - a.time)[0].event;
   const fresh = [...g.fallen.values()].some((d) => isFresh(d.event.EventId));
-  const group = last.groupMemberCount ?? 1;
 
   return (
     <div
@@ -301,9 +405,9 @@ function FallenCard({ g, radar, onKill }) {
         const fell = g.fallen.has(m.Id);
         return (
           <div key={m.Id} className="flex items-center gap-1.5 text-sm">
-            <EventItem item={m.Equipment?.MainHand} size={36} />
-            <EventItem item={m.Equipment?.Armor} size={36} />
-            <EventItem item={m.Equipment?.Mount} size={36} />
+            {['MainHand', 'Armor', 'Mount'].map((slot) => (
+              <CaptionedSlot key={slot} equipment={m.Equipment} slot={slot} size={46} />
+            ))}
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block truncate font-semibold">{m.Name}</span>
               <span className="block text-[11px] text-muted-foreground">
@@ -314,10 +418,27 @@ function FallenCard({ g, radar, onKill }) {
           </div>
         );
       })}
-      <p className="truncate text-[11px] text-muted-foreground">
-        Los mató {last.Killer.Name}
-        {group > 1 && ` (grupo de ${group})`}
-      </p>
+      <KillersToggle
+        open={showKillers}
+        className="w-full justify-center"
+        onClick={(e) => {
+          e.stopPropagation();
+          setShowKillers(!showKillers);
+        }}
+      />
+      {showKillers && (
+        <Killers
+          event={last}
+          others={[...g.fallen.values()].map((d) => d.event)}
+          max={3}
+          stacked
+          className="w-full flex-col gap-1.5"
+          onClick={(e) => {
+            e.stopPropagation();
+            onKill(last);
+          }}
+        />
+      )}
     </div>
   );
 }

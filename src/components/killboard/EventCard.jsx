@@ -3,7 +3,7 @@ import { PlayerLink } from './QuickProfile';
 import { Maximize2, Users } from 'lucide-react';
 import { areaLabel, formatDateTime, formatFame, formatNumber, timeAgo } from '@/lib/killboard';
 import { cn } from '@/lib/utils';
-import { EventItem } from './EventItem';
+import { CaptionedSlot, EQUIP_ORDER } from './EventItem';
 import { EventRecap, KIND_STYLE } from './EventRecap';
 import { SilverValue } from './SilverValue';
 import { equipmentItems } from '@/lib/prices';
@@ -11,8 +11,7 @@ import { equipmentItems } from '@/lib/prices';
 function PlayerSide({ player, server, align = 'left', highlight }) {
   const guild = [player.AllianceTag && `[${player.AllianceTag}]`, player.GuildName].filter(Boolean).join(' ');
   return (
-    <div className={cn('flex items-center gap-2.5 min-w-0', align === 'right' && 'flex-row-reverse text-right')}>
-      <EventItem item={player.Equipment?.MainHand} size={48} />
+    <div className={cn('min-w-0 space-y-1.5', align === 'right' && 'text-right')}>
       <div className="min-w-0">
         <PlayerLink
           server={server}
@@ -24,6 +23,11 @@ function PlayerSide({ player, server, align = 'left', highlight }) {
         </PlayerLink>
         {guild && <p className="text-xs text-muted-foreground truncate">{guild}</p>}
         <p className="text-xs text-muted-foreground">IP {formatNumber(player.AverageItemPower)}</p>
+      </div>
+      <div className={cn('grid w-fit grid-cols-2 gap-1 sm:grid-cols-5', align === 'right' && 'ml-auto')}>
+        {EQUIP_ORDER.map((slot) => (
+          <CaptionedSlot key={slot} equipment={player.Equipment} slot={slot} size={48} />
+        ))}
       </div>
     </div>
   );

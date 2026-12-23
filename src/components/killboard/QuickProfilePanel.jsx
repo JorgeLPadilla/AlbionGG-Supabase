@@ -15,7 +15,7 @@ import {
   timeAgo,
 } from '@/lib/killboard';
 import { cn } from '@/lib/utils';
-import { EventItem, GearSlot } from './EventItem';
+import { CaptionedSlot, EQUIP_ORDER, GearSlot } from './EventItem';
 import { EventRecap } from './EventRecap';
 import { useTrackedSet } from './RadarProvider';
 
@@ -103,9 +103,9 @@ export function QuickProfilePanel({ server, members, onClose }) {
           {!loading && !errors.length && !events.length && (
             <p className="text-xs text-muted-foreground">La API no devuelve peleas recientes.</p>
           )}
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             {events.map((e) => (
-              <Fight key={e.EventId} e={e} showWho={members.length > 1} members={members} now={now} onOpen={() => setRecap(e)} />
+              <Fight key={e.EventId} e={e} members={members} now={now} onOpen={() => setRecap(e)} />
             ))}
           </div>
         </div>
@@ -186,37 +186,42 @@ function Member({ m, server, info, now }) {
 }
 
 const KIND = {
-  kill: { Icon: Swords, color: 'text-emerald-400', border: 'border-l-emerald-500/60', text: 'mató a' },
-  assist: { Icon: Handshake, color: 'text-sky-400', border: 'border-l-sky-500/60', text: 'ayudó contra' },
-  death: { Icon: Skull, color: 'text-red-400', border: 'border-l-red-500/60', text: 'murió contra' },
+  kill: { Icon: Swords, color: 'text-emerald-400', border: 'border-l-emerald-500/60', label: 'Kill' },
+  assist: { Icon: Handshake, color: 'text-sky-400', border: 'border-l-sky-500/60', label: 'Asistencia' },
+  death: { Icon: Skull, color: 'text-red-400', border: 'border-l-red-500/60', label: 'Muerte' },
 };
 
-function Fight({ e, members, showWho, now, onOpen }) {
-  const { Icon, color, border, text } = KIND[e.kind];
-  const [self, other] = e.kind === 'death' ? [e.Victim, e.Killer] : [e.Killer, e.Victim];
+// Una pelea con el set completo de los dos: arriba quien mató, abajo la víctima.
+function Fight({ e, members, now, onOpen }) {
+  const { Icon, color, border, label } = KIND[e.kind];
   const n = e.numberOfParticipants ?? e.Participants?.length ?? 1;
   return (
     <button
       type="button"
       onClick={onOpen}
       title="Ver recap completo"
-      className={cn('flex w-full items-center gap-2 rounded-md border border-l-2 border-border/60 bg-background/40 px-2 py-1 text-left text-xs hover:bg-accent', border)}
+      className={cn('block w-full space-y-1 rounded-md border border-l-2 border-border/60 bg-background/40 px-2 py-1.5 text-left text-xs hover:bg-accent', border)}
     >
-      <Icon className={cn('h-3.5 w-3.5 shrink-0', color)} />
-      <EventItem item={other.Equipment?.MainHand} size={36} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">
-          {showWho && members.some((m) => m.Id === self.Id) && <b>{self.Name} </b>}
-          <span className="text-muted-foreground">{text}</span> <b>{other.Name}</b>
-        </span>
-        <span className="block text-muted-foreground">
-          IP {formatNumber(other.AverageItemPower)} · {n} {n === 1 ? 'participante' : 'participantes'}
-        </span>
+      <span className="flex items-center gap-1.5 text-muted-foreground">
+        <Icon className={cn('h-3.5 w-3.5 shrink-0', color)} />
+        <b className={color}>{label}</b>
+        <span>{timeAgo(e.TimeStamp, now)} · {n} {n === 1 ? 'participante' : 'participantes'}</span>
+        <span className="ml-auto font-semibold text-primary">{formatFame(e.TotalVictimKillFame)}</span>
       </span>
-      <span className="shrink-0 text-right">
-        <span className="block font-semibold text-primary">{formatFame(e.TotalVictimKillFame)}</span>
-        <span className="block text-muted-foreground">{timeAgo(e.TimeStamp, now)}</span>
-      </span>
+      {[e.Killer, e.Victim].map((p, i) => (
+        <span key={p.Id} className="block">
+          <span className="flex items-baseline gap-1.5">
+            <span className="text-muted-foreground">{i ? 'Murió' : 'Mató'}</span>
+            <b className={cn('truncate text-sm', members.some((m) => m.Id === p.Id) && 'text-primary')}>{p.Name}</b>
+            <span className="shrink-0 text-muted-foreground">IP {formatNumber(p.AverageItemPower)}</span>
+          </span>
+          <span className="flex gap-px">
+            {EQUIP_ORDER.map((slot) => (
+              <CaptionedSlot key={slot} equipment={p.Equipment} slot={slot} size={35} />
+            ))}
+          </span>
+        </span>
+      ))}
     </button>
   );
 }
