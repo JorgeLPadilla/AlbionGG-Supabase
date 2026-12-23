@@ -18,7 +18,7 @@ export const ONESHOT_WEAPONS = new Set([
 ]);
 
 export const weaponBase = (type) => (type ? type.replace(/^T\d_/, '').split('@')[0] : null);
-export const isHealerWeapon = (type) => /HOLYSTAFF|NATURESTAFF/.test(weaponBase(type) ?? '');
+export const isHealerWeapon = (type) => /HOLYSTAFF|DIVINESTAFF|NATURESTAFF|WILDSTAFF/.test(weaponBase(type) ?? '');
 export const isOneshotWeapon = (type) => ONESHOT_WEAPONS.has(weaponBase(type));
 export const weaponOf = (p) => p?.Equipment?.MainHand?.Type ?? null;
 
@@ -63,10 +63,111 @@ export function duoFromEvent(e) {
   };
 }
 
+// ---- Nivel de equipo ----
+
+// Tier + encantamiento: 8.3 y 7.4 valen lo mismo (11).
+export function gearLevel(type) {
+  const m = /^T(\d)_[^@]*(?:@(\d))?/.exec(type ?? '');
+  return m ? Number(m[1]) + Number(m[2] ?? 0) : 0;
+}
+// Lo mejor entre el arma y la armadura de los jugadores.
+export const bestGear = (members) =>
+  Math.max(0, ...members.flatMap((m) => [gearLevel(m.Equipment?.MainHand?.Type), gearLevel(m.Equipment?.Armor?.Type)]));
+
+export const GEAR_LEVELS = [
+  { value: 0, label: 'Cualquiera' },
+  { value: 8, label: '8.0 o equivalente' },
+  { value: 9, label: '8.1 o equivalente' },
+  { value: 10, label: '8.2 o equivalente' },
+  { value: 11, label: '8.3 o equivalente' },
+  { value: 12, label: '8.4 o equivalente' },
+];
+
+// ---- Dúos caídos ----
+
+const PARTNER_TTL = 3 * 3600e3; // cuánto se confía en una pareja vista
+const SAME_FIGHT = 90e3; // dos muertes contra el mismo grupo en este lapso son la misma pelea
+const SAME_DUO = 10 * 60e3; // los dos del dúo pueden caer con minutos de diferencia
+export const MAX_KILLER_GROUP = 5; // los grupos grandes son ZvZ
+
+// Junta las muertes en dúos. La API no dice el grupo de la víctima, así que se deduce:
+// - confirmado: el feed ya vio a la víctima matando en un grupo de 2 (`partners`)
+// - probable: el mismo grupo mató exactamente a 2 jugadores con segundos de diferencia
+// Los rastreados salen siempre, aunque no se conozca su compañero.
+export function buildFallen(deaths, partners, isTracked) {
+  const list = [...deaths].sort((a, b) => a.time - b.time);
+  const groups = [];
+  const open = new Map(); // pairKey -> último grupo
+  const loose = [];
+
+  for (const d of list) {
+    const v = d.event.Victim;
+    const known = partners.get(v.Id);
+    if (!known || Math.abs(d.time - known.time) > PARTNER_TTL) {
+      loose.push(d);
+      continue;
+    }
+    const key = pairKey(v.Id, known.mate.Id);
+    let g = open.get(key);
+    if (!g || d.time - g.time > SAME_DUO) {
+      g = { key: `${key}|${d.event.EventId}`, members: [v, known.mate], fallen: new Map(), probable: false };
+      open.set(key, g);
+      groups.push(g);
+    }
+    g.fallen.set(v.Id, d);
+    g.members = g.members.map((m) => (m.Id === v.Id ? v : m));
+    g.time = d.time;
+  }
+
+  const killersOf = (d) => new Set([d.event.Killer.Id, ...(d.event.GroupMembers ?? []).map((m) => m.Id)]);
+  const used = new Set();
+  for (const d of loose) {
+    if (used.has(d)) continue;
+    const ks = killersOf(d);
+    const fight = list.filter(
+      (x) => Math.abs(x.time - d.time) <= SAME_FIGHT && [...killersOf(x)].some((id) => ks.has(id)) && !ks.has(x.event.Victim.Id),
+    );
+    const victims = new Set(fight.map((x) => x.event.Victim.Id));
+    const mate = fight.find((x) => x !== d && x.event.Victim.Id !== d.event.Victim.Id);
+    if (victims.size === 2 && mate && loose.includes(mate) && !used.has(mate)) {
+      used.add(d).add(mate);
+      groups.push({
+        key: `p|${d.event.EventId}`,
+        members: [d.event.Victim, mate.event.Victim],
+        fallen: new Map([d, mate].map((x) => [x.event.Victim.Id, x])),
+        probable: true,
+        time: Math.max(d.time, mate.time),
+      });
+    } else if (isTracked(d.event.Victim.Id)) {
+      used.add(d);
+      groups.push({
+        key: `t|${d.event.EventId}`,
+        members: [d.event.Victim],
+        fallen: new Map([[d.event.Victim.Id, d]]),
+        probable: false,
+        time: d.time,
+      });
+    }
+  }
+
+  return groups
+    .map((g) => ({ ...g, tags: duoTags(g.members), gear: bestGear(g.members), tracked: g.members.some((m) => isTracked(m.Id)) }))
+    .sort((a, b) => b.time - a.time);
+}
+
+// Qué dúos caídos se muestran. Los rastreados pasan siempre.
+export function matchesFallen(g, { deathPreset, deathGear, minIp }) {
+  if (g.tracked) return true;
+  if (deathPreset === 'tagged' ? !g.tags.length : deathPreset !== 'all' && !g.tags.includes(deathPreset)) return false;
+  if (minIp && g.members.some((m) => m.AverageItemPower > 0 && m.AverageItemPower < minIp)) return false;
+  return g.gear >= (deathGear || 0);
+}
+
 const fold = (s) => (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 // ¿El dúo pasa los filtros del radar?
-export function matchesFilters(duo, { preset, weapon1, weapon2, minIp }, names) {
+export function matchesFilters(duo, { preset, weapon1, weapon2, minIp, minGear }, names) {
+  if (minGear && bestGear(duo.members) < minGear) return false;
   if (preset === 'healer' && !duo.tags.includes('healer')) return false;
   if (preset === 'oneshot' && !duo.tags.includes('oneshot')) return false;
   // El IP solo se conoce de quien pegó: el compañero que no participó viene en 0 y no cuenta.

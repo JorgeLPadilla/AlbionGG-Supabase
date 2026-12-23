@@ -1,0 +1,362 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { useAuth } from '@/lib/auth';
+import { errorText } from '@/lib/supabase';
+import { addTracked, eventTime, fetchFeed, fetchTracked, lastServer, rememberServer } from '@/lib/killboard';
+import {
+  MAX_KILLER_GROUP,
+  buildFallen,
+  duoFromEvent,
+  fameOk,
+  fetchWeaponNames,
+  matchesFallen,
+  matchesFilters,
+  saveScouted,
+} from '@/lib/radar';
+
+const POLL_MS = 30 * 1000;
+const BACKFILL_PAGES = 12; // ~600 kills; pedir más hace que la API frene (429)
+const CATCHUP_PAGES = 6;
+const MAX_DUOS = 300;
+const MAX_SIGHTINGS = 20;
+const MAX_DEATHS = 1500;
+const FALLEN_WINDOW = 60 * 60e3;
+const FRESH_MS = 90 * 1000;
+
+const FILTER_KEY = 'albion-radar-filters-v2';
+const AUTOSAVE_KEY = 'albion-radar-autosave';
+export const DEFAULT_FILTERS = {
+  preset: 'all',
+  weapon1: '',
+  weapon2: '',
+  minIp: 1300, // en Hellgate 2v2 el IP sale rebajado: así se quedan fuera
+  minGear: 0,
+  maxAge: 30, // minutos desde su última kill; 0 = todos
+  hideLowFame: true,
+  deathPreset: 'tagged',
+  deathGear: 9,
+  soundDuo: false,
+  soundDeath: false,
+};
+const loadFilters = () => {
+  try {
+    return { ...DEFAULT_FILTERS, ...JSON.parse(localStorage.getItem(FILTER_KEY) ?? '{}') };
+  } catch {
+    return DEFAULT_FILTERS;
+  }
+};
+
+// Avisos cortos: agudo y subiendo = dúo nuevo; grave y bajando = cayó un dúo.
+let audio = null;
+export function beep(kind) {
+  try {
+    audio ??= new AudioContext();
+    audio.resume();
+    (kind === 'duo' ? [660, 880] : [440, 262]).forEach((freq, i) => {
+      const at = audio.currentTime + i * 0.16;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.15, at);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.15);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(at);
+      osc.stop(at + 0.16);
+    });
+  } catch {
+    // Sin audio disponible: no pasa nada.
+  }
+}
+
+// Vista del dúo según el filtro de fama: su última kill válida y cuántas lleva.
+function viewDuo(d, hideLowFame) {
+  const ok = hideLowFame ? d.sightings.filter((s) => s.fameOk) : d.sightings;
+  if (!ok.length) return null;
+  // De quien no pegó, la API solo da el arma: se completa con otra kill del dúo donde sí pegara.
+  const members = ok[0].members.map((m) => {
+    if (m.AverageItemPower > 0) return m;
+    return d.sightings.flatMap((s) => s.members).find((x) => x.Id === m.Id && x.AverageItemPower > 0) ?? m;
+  });
+  return { ...ok[0], members, kills: ok.length };
+}
+
+const RadarContext = createContext(null);
+
+// Datos del radar. Empieza a escuchar la primera vez que se abre su página y sigue mientras estés en el módulo.
+export function useRadar() {
+  const ctx = useContext(RadarContext);
+  const { start } = ctx;
+  useEffect(() => start(), [start]);
+  return ctx;
+}
+export const useTrackedSet = () => useContext(RadarContext);
+
+export function RadarProvider({ children }) {
+  const { user } = useAuth();
+  const [started, setStarted] = useState(false);
+  const [server, setServerState] = useState(lastServer);
+  const [filters, setFilters] = useState(loadFilters);
+  const [autoSave, setAutoSave] = useState(() => localStorage.getItem(AUTOSAVE_KEY) !== '0');
+  const [paused, setPaused] = useState(false);
+  const [duos, setDuos] = useState(() => new Map());
+  const [deaths, setDeaths] = useState([]);
+  const [partners, setPartners] = useState(() => new Map()); // id -> { mate, time }
+  const [stats, setStats] = useState({ events: 0, lastPoll: null, newest: null, error: '' });
+  const [names, setNames] = useState({});
+  const [tracked, setTracked] = useState(() => new Set());
+  const [savedCount, setSavedCount] = useState(0);
+  const [now, setNow] = useState(Date.now());
+
+  const seen = useRef(new Set());
+  const live = useRef(new Map()); // EventId -> cuándo llegó (solo lo que llega después de la carga inicial)
+  const beeped = useRef(new Set());
+  const run = useRef(0); // cambia con el servidor, para descartar respuestas viejas
+  const busy = useRef(false);
+  const opts = useRef({});
+  opts.current = { filters, autoSave: autoSave && !!user, names, server };
+
+  const start = useCallback(() => setStarted(true), []);
+  const setServer = useCallback((s) => {
+    rememberServer(s);
+    setServerState(s);
+  }, []);
+  const patchFilters = useCallback((patch) => setFilters((f) => ({ ...f, ...patch })), []);
+
+  useEffect(() => {
+    fetchWeaponNames().then(setNames).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!user) return setTracked(new Set());
+    const load = () =>
+      fetchTracked()
+        .then((rows) => setTracked(new Set(rows.map((t) => `${t.server}/${t.player_id}`))))
+        .catch(() => {});
+    load();
+    window.addEventListener('tracked-changed', load);
+    return () => window.removeEventListener('tracked-changed', load);
+  }, [user]);
+
+  useEffect(() => localStorage.setItem(FILTER_KEY, JSON.stringify(filters)), [filters]);
+  useEffect(() => localStorage.setItem(AUTOSAVE_KEY, autoSave ? '1' : '0'), [autoSave]);
+
+  // Mete los eventos nuevos: kills de dúos, muertes y parejas vistas.
+  const ingest = useCallback(async (events, initial) => {
+    const fresh = [];
+    for (const e of events) {
+      if (!e || seen.current.has(e.EventId)) continue;
+      seen.current.add(e.EventId);
+      fresh.push(e);
+    }
+    if (!fresh.length) return;
+    if (seen.current.size > 20000) seen.current = new Set([...seen.current].slice(-5000));
+    if (!initial) fresh.forEach((e) => live.current.set(e.EventId, Date.now()));
+
+    const sightings = fresh.map(duoFromEvent).filter(Boolean);
+    if (sightings.length) {
+      setDuos((prev) => {
+        const next = new Map(prev);
+        for (const s of sightings) {
+          const list = [s, ...(next.get(s.key)?.sightings ?? [])].sort((a, b) => b.time - a.time).slice(0, MAX_SIGHTINGS);
+          next.set(s.key, { key: s.key, time: list[0].time, sightings: list });
+        }
+        if (next.size <= MAX_DUOS) return next;
+        return new Map([...next.values()].sort((a, b) => b.time - a.time).slice(0, MAX_DUOS).map((d) => [d.key, d]));
+      });
+    }
+
+    // Para saber de quién era pareja una víctima sirve cualquier kill en grupo de 2, aunque participara alguien más.
+    const pairs = fresh.filter((e) => e.groupMemberCount === 2 && e.GroupMembers?.length === 2);
+    if (pairs.length) {
+      setPartners((prev) => {
+        const next = new Map(prev);
+        for (const e of pairs) {
+          const time = eventTime(e);
+          const parts = new Map((e.Participants ?? []).map((p) => [p.Id, p]));
+          const [a, b] = e.GroupMembers.map((m) => ({ ...m, ...(parts.get(m.Id) ?? {}) }));
+          for (const [me, mate] of [[a, b], [b, a]]) if (!(next.get(me.Id)?.time > time)) next.set(me.Id, { mate, time });
+        }
+        return next;
+      });
+    }
+
+    // Muertes con fama 0 (zonas no letales) o contra grupos grandes (ZvZ) no interesan.
+    const fell = fresh
+      .filter((e) => (e.groupMemberCount ?? 1) <= MAX_KILLER_GROUP && fameOk(e))
+      .map((e) => ({ event: e, time: eventTime(e) }));
+    if (fell.length) {
+      setDeaths((prev) => {
+        const min = Date.now() - 2 * FALLEN_WINDOW;
+        return [...prev, ...fell].filter((d) => d.time > min).sort((a, b) => b.time - a.time).slice(0, MAX_DEATHS);
+      });
+    }
+
+    const newest = Math.max(...fresh.map(eventTime));
+    setStats((s) => ({ ...s, events: s.events + fresh.length, newest: Math.max(s.newest ?? 0, newest) }));
+
+    const { filters: f, autoSave: save, names: n, server: srv } = opts.current;
+    const toSave = save
+      ? sightings.filter((s) => s.tags.length && (s.fameOk || !f.hideLowFame) && matchesFilters(s, f, n)).sort((a, b) => a.time - b.time)
+      : [];
+    if (toSave.length) {
+      try {
+        await saveScouted(srv, toSave);
+        setSavedCount((c) => c + toSave.length);
+      } catch (e) {
+        setStats((s) => ({ ...s, error: `No se pudieron guardar en pre-rastreados: ${errorText(e)}` }));
+      }
+    }
+  }, []);
+
+  const poll = useCallback(
+    async (initial) => {
+      if (busy.current && !initial) return;
+      const id = run.current;
+      const srv = opts.current.server;
+      const current = () => run.current === id;
+      busy.current = true;
+      try {
+        if (initial) {
+          // Cada página se pinta en cuanto llega, empezando por la más reciente.
+          let failed = null;
+          let ok = 0;
+          await Promise.all(
+            Array.from({ length: BACKFILL_PAGES }, async (_, i) => {
+              try {
+                const page = await fetchFeed(srv, i * 51);
+                if (!current()) return;
+                ok++;
+                await ingest(page ?? [], true);
+              } catch (e) {
+                failed = e;
+              }
+            }),
+          );
+          if (!ok && failed) throw failed;
+        } else {
+          let events = (await fetchFeed(srv, 0)) ?? [];
+          // Si entre una consulta y otra hubo más de 51 kills, se piden las páginas siguientes.
+          for (let p = 1; p <= CATCHUP_PAGES && events.length && !events.some((e) => seen.current.has(e.EventId)); p++) {
+            const more = (await fetchFeed(srv, p * 51)) ?? [];
+            if (!more.length) break;
+            events = events.concat(more);
+          }
+          if (!current()) return;
+          await ingest(events, false);
+        }
+        if (current())
+          setStats((s) => ({ ...s, lastPoll: Date.now(), error: s.error.startsWith('No se pudieron') ? s.error : '' }));
+      } catch (e) {
+        if (current()) setStats((s) => ({ ...s, error: e.message }));
+      } finally {
+        if (current()) busy.current = false;
+        setNow(Date.now());
+      }
+    },
+    [ingest],
+  );
+
+  // Al empezar y al cambiar de servidor se parte de cero.
+  useEffect(() => {
+    if (!started) return;
+    run.current++;
+    seen.current = new Set();
+    live.current = new Map();
+    setDuos(new Map());
+    setDeaths([]);
+    setPartners(new Map());
+    setStats({ events: 0, lastPoll: null, newest: null, error: '' });
+    poll(true);
+    return () => {
+      run.current++;
+    };
+  }, [started, server, poll]);
+
+  // Sigue aunque la pestaña quede tapada por el juego: si no, los avisos con sonido no servirían.
+  useEffect(() => {
+    if (!started) return;
+    const id = setInterval(() => (paused ? setNow(Date.now()) : poll(false)), POLL_MS);
+    return () => clearInterval(id);
+  }, [started, paused, poll]);
+
+  const isFresh = useCallback((eventId) => now - (live.current.get(eventId) ?? 0) < FRESH_MS, [now]);
+
+  const views = useMemo(() => {
+    const min = filters.maxAge ? now - filters.maxAge * 60e3 : 0;
+    return [...duos.values()].map((d) => viewDuo(d, filters.hideLowFame)).filter((d) => d && d.time >= min);
+  }, [duos, filters.hideLowFame, filters.maxAge, now]);
+
+  // Última muerte de cada jugador, para marcar en la lista a los dúos que ya cayeron.
+  const lastDeath = useMemo(() => {
+    const m = new Map();
+    for (const d of deaths) if (!m.has(d.event.Victim.Id)) m.set(d.event.Victim.Id, d);
+    return m;
+  }, [deaths]);
+
+  const list = useMemo(
+    () =>
+      views
+        .filter((d) => matchesFilters(d, filters, names))
+        .sort((a, b) => b.time - a.time)
+        .map((d) => ({ ...d, deaths: d.members.map((m) => lastDeath.get(m.Id)).filter((x) => x && x.time > d.time) })),
+    [views, filters, names, lastDeath],
+  );
+  // Cada pestaña cuenta lo que mostraría con el resto de filtros aplicados.
+  const counts = useMemo(() => {
+    const n = (preset) => views.filter((d) => matchesFilters(d, { ...filters, preset }, names)).length;
+    return { all: n('all'), healer: n('healer'), oneshot: n('oneshot') };
+  }, [views, filters, names]);
+
+  const allFallen = useMemo(
+    () => buildFallen(deaths, partners, (id) => tracked.has(`${server}/${id}`)),
+    [deaths, partners, tracked, server],
+  );
+  const fallen = useMemo(
+    () => allFallen.filter((g) => now - g.time < FALLEN_WINDOW && matchesFallen(g, filters)),
+    [allFallen, filters, now],
+  );
+
+  // Avisos con sonido, una vez por evento y solo de lo que llega en vivo.
+  useEffect(() => {
+    const ring = (kind, on, ids) => {
+      const news = ids.filter((id) => live.current.has(id) && !beeped.current.has(`${kind}${id}`));
+      news.forEach((id) => beeped.current.add(`${kind}${id}`));
+      if (on && news.length) beep(kind);
+    };
+    // Solo cuenta como nuevo la primera kill vista del dúo, no cada kill que hace.
+    ring('duo', filters.soundDuo, list.filter((d) => d.kills === 1).map((d) => d.event.EventId));
+    ring('death', filters.soundDeath, fallen.flatMap((g) => [...g.fallen.values()].map((d) => d.event.EventId)));
+  }, [list, fallen, filters.soundDuo, filters.soundDeath]);
+
+  const isTracked = useCallback((srv, id) => tracked.has(`${srv}/${id}`), [tracked]);
+  const trackPlayers = useCallback(
+    async (srv, members) => {
+      try {
+        for (const m of members) if (!tracked.has(`${srv}/${m.Id}`)) await addTracked(srv, m);
+        toast.success(`Rastreando a ${members.map((m) => m.Name).join(' y ')}`);
+      } catch (e) {
+        toast.error(errorText(e));
+      } finally {
+        window.dispatchEvent(new Event('tracked-changed'));
+      }
+    },
+    [tracked],
+  );
+  const saveDuo = useCallback(
+    async (duo) => {
+      try {
+        await saveScouted(server, [duo]);
+        toast.success('Guardado en pre-rastreados');
+      } catch (e) {
+        toast.error(errorText(e));
+      }
+    },
+    [server],
+  );
+
+  const value = {
+    start, server, setServer, filters, patchFilters, autoSave, setAutoSave, paused, setPaused, names, stats, savedCount, now,
+    list, counts, fallen, isFresh, isTracked, trackPlayers, saveDuo,
+  };
+  return <RadarContext.Provider value={value}>{children}</RadarContext.Provider>;
+}

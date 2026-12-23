@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, Bookmark, Eye, Handshake, Loader2, Plus, Radar, RefreshCw, Skull, StickyNote, Swords, Trash2, UsersRound } from 'lucide-react';
+import { Eye, Handshake, Loader2, Plus, RefreshCw, Skull, StickyNote, Swords, Trash2, UsersRound } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { PlayerSearch } from '@/components/killboard/PlayerSearch';
+import { useQuickProfile } from '@/components/killboard/QuickProfile';
 import { GearSlot } from '@/components/killboard/EventItem';
 import { errorText } from '@/lib/supabase';
 import {
@@ -23,7 +23,6 @@ import {
   fetchTracked,
   lastServer,
   mapLimit,
-  playerPath,
   removeTracked,
   timeAgo,
   updateTracked,
@@ -32,7 +31,10 @@ import { cn } from '@/lib/utils';
 
 const REFRESH_MS = 2 * 60 * 1000;
 const AUTO_KEY = 'albion-tracked-auto';
-const GEAR = ['MainHand', 'OffHand', 'Head', 'Armor', 'Shoes', 'Cape'];
+const GEAR = ['MainHand', 'OffHand', 'Head', 'Armor', 'Shoes', 'Cape', 'Mount'];
+
+// Lo último que se cargó: al volver a la pestaña se ve al instante en vez de empezar de cero.
+let cached = { list: null, activity: {}, lastRefresh: null };
 
 // Datos del jugador dentro de un evento (asesino, víctima o participante).
 const selfIn = (e, playerId) =>
@@ -97,12 +99,12 @@ function pairTracked(list, activity) {
 }
 
 export default function TrackedPlayersPage() {
-  const navigate = useNavigate();
-  const [list, setList] = useState(null);
-  const [activity, setActivity] = useState({});
+  const quick = useQuickProfile();
+  const [list, setList] = useState(cached.list);
+  const [activity, setActivity] = useState(cached.activity);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const [lastRefresh, setLastRefresh] = useState(null);
+  const [lastRefresh, setLastRefresh] = useState(cached.lastRefresh);
   const [now, setNow] = useState(Date.now());
   const [auto, setAuto] = useState(() => localStorage.getItem(AUTO_KEY) !== '0');
   const [server, setServer] = useState(lastServer);
@@ -110,6 +112,7 @@ export default function TrackedPlayersPage() {
   const [toRemove, setToRemove] = useState(null);
   const listRef = useRef(null);
   listRef.current = list;
+  cached = { list, activity, lastRefresh };
 
   const refresh = useCallback(async (only) => {
     const targets = only ?? listRef.current ?? [];
@@ -145,12 +148,18 @@ export default function TrackedPlayersPage() {
   }, []);
 
   useEffect(() => {
-    fetchTracked()
+    const load = () => fetchTracked()
       .then((data) => {
         setList(data);
-        refresh(data);
+        // Con datos de hace menos de un minuto solo se piden los que falten.
+        const fresh = Date.now() - (cached.lastRefresh ?? 0) < 60_000;
+        refresh(fresh ? data.filter((t) => !cached.activity[t.id]) : data);
       })
       .catch((e) => setError(errorText(e)));
+    load();
+    // Al rastrear a alguien desde el panel lateral, entra en la lista sin recargar.
+    window.addEventListener('tracked-changed', load);
+    return () => window.removeEventListener('tracked-changed', load);
   }, [refresh]);
 
   useEffect(() => {
@@ -215,20 +224,26 @@ export default function TrackedPlayersPage() {
       t={t}
       info={activity[t.id]}
       now={now}
-      onOpen={() => navigate(playerPath(t.server, t.player_id))}
+      onOpen={() =>
+        quick.open(t.server, [
+          {
+            Id: t.player_id,
+            Name: t.name,
+            GuildName: activity[t.id]?.guild || t.guild_name,
+            Equipment: activity[t.id]?.gear,
+            AverageItemPower: activity[t.id]?.ip,
+          },
+        ])
+      }
       onRemove={() => setToRemove(t)}
       onSaveNote={(note) => saveNote(t, note)}
     />
   );
 
   return (
-    <div className="p-4 sm:p-8 space-y-6 max-w-5xl mx-auto">
+    <div className="p-4 sm:p-8 space-y-6 max-w-[1800px] mx-auto">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link to="/killboard" className="text-xs text-muted-foreground hover:text-primary inline-flex items-center gap-1 mb-1">
-            <ArrowLeft className="h-3 w-3" />
-            Killboard
-          </Link>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Eye className="h-6 w-6 text-primary" />
             Jugadores rastreados
@@ -238,18 +253,6 @@ export default function TrackedPlayersPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline">
-            <Link to="/killboard/radar">
-              <Radar className="h-4 w-4" />
-              Radar de dúos
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link to="/killboard/prerastreados">
-              <Bookmark className="h-4 w-4" />
-              Pre-rastreados
-            </Link>
-          </Button>
           <Button onClick={() => setAdding((a) => !a)} variant={adding ? 'outline' : 'default'}>
             <Plus className="h-4 w-4" />
             Agregar jugador
@@ -319,7 +322,7 @@ export default function TrackedPlayersPage() {
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="grid items-start gap-2 xl:grid-cols-2">
             {entries.map((en) =>
               en.members.length === 1 ? (
                 renderRow(en.members[0])

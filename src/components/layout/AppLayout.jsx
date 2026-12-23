@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { AppNavbar } from './AppNavbar';
 import { IslandAlerts } from '@/components/islands/IslandAlerts';
 
@@ -11,6 +11,8 @@ function AppFooter() {
 }
 
 export function AppLayout() {
+  // El radar ocupa toda la pantalla: sin pie de página.
+  const fullScreen = useLocation().pathname === '/killboard/radar';
   return (
     <div className="flex flex-col h-screen">
       <AppNavbar />
@@ -18,7 +20,7 @@ export function AppLayout() {
       <main className="flex-1 overflow-y-auto overflow-x-hidden">
         <Outlet />
       </main>
-      <AppFooter />
+      {!fullScreen && <AppFooter />}
     </div>
   );
 }

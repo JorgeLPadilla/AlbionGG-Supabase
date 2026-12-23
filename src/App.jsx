@@ -13,6 +13,7 @@ import CompositionDetailPage from '@/pages/CompositionDetailPage';
 import GuildsPage from '@/pages/GuildsPage';
 import GuildDetailPage from '@/pages/GuildDetailPage';
 import JoinGuildPage from '@/pages/JoinGuildPage';
+import { MistsLayout } from '@/components/layout/MistsLayout';
 import KillboardPage from '@/pages/KillboardPage';
 import TrackedPlayersPage from '@/pages/TrackedPlayersPage';
 import RadarPage from '@/pages/RadarPage';
@@ -72,11 +73,14 @@ export default function App() {
             <Route path="/gremios" element={<RequireUser><GuildsPage /></RequireUser>} />
             <Route path="/gremios/:id" element={<RequireUser><GuildDetailPage /></RequireUser>} />
             <Route path="/unirse/:code" element={<RequireUser><JoinGuildPage /></RequireUser>} />
-            <Route path="/killboard" element={<KillboardPage />} />
-            <Route path="/killboard/rastreados" element={<RequireUser><TrackedPlayersPage /></RequireUser>} />
-            <Route path="/killboard/radar" element={<RadarPage />} />
-            <Route path="/killboard/prerastreados" element={<RequireUser><ScoutedPage /></RequireUser>} />
-            <Route path="/killboard/:server/:playerId" element={<KillboardPage />} />
+            {/* Módulo Duo Mists: comparte el radar en marcha y el panel de perfil rápido. */}
+            <Route element={<MistsLayout />}>
+              <Route path="/killboard" element={<KillboardPage />} />
+              <Route path="/killboard/rastreados" element={<RequireUser><TrackedPlayersPage /></RequireUser>} />
+              <Route path="/killboard/radar" element={<RadarPage />} />
+              <Route path="/killboard/prerastreados" element={<RequireUser><ScoutedPage /></RequireUser>} />
+              <Route path="/killboard/:server/:playerId" element={<KillboardPage />} />
+            </Route>
             <Route path="/crafteo" element={<CraftingPage />} />
             <Route path="/avalon" element={<AvalonMapsPage />} />
             <Route path="/islas" element={<RequireUser><IslandsPage /></RequireUser>} />

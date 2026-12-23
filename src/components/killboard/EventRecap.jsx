@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { PlayerLink } from './QuickProfile';
 import { Coins, Handshake, Skull, Swords, Users } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { itemsByIds } from '@/lib/catalog';
-import { areaLabel, formatDateTime, formatNumber, playerPath, timeAgo } from '@/lib/killboard';
+import { areaLabel, formatDateTime, formatNumber, timeAgo } from '@/lib/killboard';
 import { cn } from '@/lib/utils';
 import { EQUIP_ORDER, GearSlot, EventItem } from './EventItem';
 import { SilverValue } from './SilverValue';
@@ -44,8 +44,9 @@ function PaperDoll({ player, server, names, focusId, onNavigate, part, totalDama
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="text-center min-w-0 max-w-full">
-        <Link
-          to={playerPath(server, player.Id)}
+        <PlayerLink
+          server={server}
+          player={player}
           onClick={onNavigate}
           className={cn(
             'block text-lg font-bold truncate hover:text-primary hover:underline',
@@ -53,7 +54,7 @@ function PaperDoll({ player, server, names, focusId, onNavigate, part, totalDama
           )}
         >
           {player.Name}
-        </Link>
+        </PlayerLink>
         {guildLine(player) && <p className="text-xs text-muted-foreground truncate">{guildLine(player)}</p>}
         <p className="text-xs text-muted-foreground">IP {formatNumber(player.AverageItemPower)}</p>
         <SilverValue server={server} items={equipmentItems(player.Equipment)} label="Equipo" className="text-xs justify-center" />
@@ -85,13 +86,14 @@ function ParticipantRow({ p, server, names, totalDamage, focusId, onNavigate }) 
     <div className="rounded-lg border border-border/50 bg-background/30 p-2.5 space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <Link
-            to={playerPath(server, p.Id)}
+          <PlayerLink
+            server={server}
+            player={p}
             onClick={onNavigate}
             className={cn('font-semibold hover:text-primary hover:underline', p.Id === focusId && 'text-primary')}
           >
             {p.Name}
-          </Link>
+          </PlayerLink>
           <span className="ml-1.5 text-xs text-muted-foreground">IP {formatNumber(p.AverageItemPower)}</span>
           <SilverValue server={server} items={equipmentItems(p.Equipment)} className="ml-2 text-xs" />
           {guildLine(p) && <p className="text-xs text-muted-foreground truncate">{guildLine(p)}</p>}

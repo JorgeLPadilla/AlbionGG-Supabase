@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, Bookmark, Check, ChevronDown, Loader2, Plus, Radar, Search, Swords, Trash2 } from 'lucide-react';
+import { Bookmark, Check, ChevronDown, Loader2, Plus, Search, Swords, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EventItem } from '@/components/killboard/EventItem';
+import { PlayerLink } from '@/components/killboard/QuickProfile';
 import { EventCard } from '@/components/killboard/EventCard';
 import { PRESETS, Segmented, TagBadges } from '@/components/killboard/DuoParts';
 import { errorText } from '@/lib/supabase';
@@ -16,7 +17,6 @@ import {
   fetchTracked,
   formatNumber,
   mergeEvents,
-  playerPath,
   timeAgo,
 } from '@/lib/killboard';
 import { SCOUT_DAYS, fetchScouted, fetchWeaponNames, groupScouted, removeScouted, weaponBase } from '@/lib/radar';
@@ -88,13 +88,9 @@ export default function ScoutedPage() {
   }
 
   return (
-    <div className="p-4 sm:p-8 space-y-5 max-w-5xl mx-auto">
+    <div className="p-4 sm:p-8 space-y-5 max-w-[1800px] mx-auto">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link to="/killboard/rastreados" className="text-xs text-muted-foreground hover:text-primary inline-flex items-center gap-1 mb-1">
-            <ArrowLeft className="h-3 w-3" />
-            Jugadores rastreados
-          </Link>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Bookmark className="h-6 w-6 text-primary" />
             Pre-rastreados
@@ -103,12 +99,6 @@ export default function ScoutedPage() {
             Dúos que el radar vio matando. Revisa sus kills y decide si los rastreas; se borran solos a los {SCOUT_DAYS} días sin verlos.
           </p>
         </div>
-        <Button asChild variant="outline">
-          <Link to="/killboard/radar">
-            <Radar className="h-4 w-4" />
-            Radar de dúos
-          </Link>
-        </Button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -132,7 +122,7 @@ export default function ScoutedPage() {
         </p>
       )}
 
-      <div className="space-y-2">
+      <div className="grid items-start gap-2 xl:grid-cols-2">
         {shown.map((g) => (
           <ScoutedDuo
             key={g.key}
@@ -237,9 +227,9 @@ function ScoutedMember({ m, names, dim }) {
     <div className={cn('flex items-center gap-2.5 rounded-lg border border-border/60 bg-background/40 p-2 min-w-0', dim && 'opacity-70')}>
       <EventItem item={m.weapon ? { Type: m.weapon, Quality: 1 } : null} size={48} />
       <div className="min-w-0 flex-1">
-        <Link to={playerPath(m.server, m.player_id)} className="font-semibold hover:text-primary hover:underline truncate block">
+        <PlayerLink server={m.server} player={{ Id: m.player_id, Name: m.name, GuildName: m.guild_name }} className="font-semibold hover:text-primary hover:underline truncate block">
           {m.name}
-        </Link>
+        </PlayerLink>
         <p className="text-xs text-muted-foreground truncate">
           {m.guild_name || (dim ? 'Compañero (no guardado)' : 'Sin gremio')}
           {names[weaponBase(m.weapon)] && <> · {names[weaponBase(m.weapon)]}</>}

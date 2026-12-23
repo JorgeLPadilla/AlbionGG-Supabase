@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { PlayerLink } from './QuickProfile';
 import { Maximize2, Users } from 'lucide-react';
-import { areaLabel, formatDateTime, formatFame, formatNumber, playerPath, timeAgo } from '@/lib/killboard';
+import { areaLabel, formatDateTime, formatFame, formatNumber, timeAgo } from '@/lib/killboard';
 import { cn } from '@/lib/utils';
 import { EventItem } from './EventItem';
 import { EventRecap, KIND_STYLE } from './EventRecap';
@@ -14,13 +14,14 @@ function PlayerSide({ player, server, align = 'left', highlight }) {
     <div className={cn('flex items-center gap-2.5 min-w-0', align === 'right' && 'flex-row-reverse text-right')}>
       <EventItem item={player.Equipment?.MainHand} size={48} />
       <div className="min-w-0">
-        <Link
-          to={playerPath(server, player.Id)}
+        <PlayerLink
+          server={server}
+          player={player}
           onClick={(e) => e.stopPropagation()}
           className={cn('block font-semibold truncate hover:text-primary hover:underline', highlight && 'text-primary')}
         >
           {player.Name}
-        </Link>
+        </PlayerLink>
         {guild && <p className="text-xs text-muted-foreground truncate">{guild}</p>}
         <p className="text-xs text-muted-foreground">IP {formatNumber(player.AverageItemPower)}</p>
       </div>

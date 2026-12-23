@@ -17,6 +17,8 @@ function useUtcClock() {
   return `${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}`;
 }
 
+const inMists = (path) => path === '/killboard' || path.startsWith('/killboard/');
+
 export function AppNavbar() {
   const { user, username } = useAuth();
   const location = useLocation();
@@ -27,24 +29,40 @@ export function AppNavbar() {
   const userMenuRef = useRef(null);
   const utcTime = useUtcClock();
 
-  const navItems = [
-    ...(user
-      ? [
+  const mine = (items) => (user ? items : []);
+  const mistsItems = [
+    { to: '/killboard/radar', icon: Radar, label: 'Radar de dúos', short: 'Radar' },
+    ...mine([
+      { to: '/killboard/rastreados', icon: Eye, label: 'Jugadores rastreados', short: 'Rastreados' },
+      { to: '/killboard/prerastreados', icon: Bookmark, label: 'Pre-rastreados', short: 'Pre-rastreados' },
+    ]),
+    { to: '/killboard', icon: Crosshair, label: 'Killboard', short: 'Killboard' },
+  ];
+  const sections = [
+    { title: 'Duo Mists', items: mistsItems },
+    {
+      title: 'Builds y gremios',
+      items: [
+        ...mine([
           { to: '/mis-builds', icon: Swords, label: 'Mis Builds' },
           { to: '/composiciones', icon: Users, label: 'Mis Composiciones' },
           { to: '/gremios', icon: Shield, label: 'Mis Gremios' },
-          { to: '/killboard/rastreados', icon: Eye, label: 'Jugadores rastreados' },
-          { to: '/killboard/prerastreados', icon: Bookmark, label: 'Pre-rastreados' },
-          { to: '/islas', icon: TreePalm, label: 'Mis Islas' },
-        ]
-      : []),
-    { to: '/', icon: Globe, label: 'Builds públicas' },
-    { to: '/composiciones/publicas', icon: UsersRound, label: 'Composiciones públicas' },
-    { to: '/killboard', icon: Crosshair, label: 'Killboard' },
-    { to: '/killboard/radar', icon: Radar, label: 'Radar de dúos' },
-    { to: '/crafteo', icon: ChefHat, label: 'Crafteo' },
-    { to: '/avalon', icon: MapIcon, label: 'Ávalon' },
+        ]),
+        { to: '/', icon: Globe, label: 'Builds públicas' },
+        { to: '/composiciones/publicas', icon: UsersRound, label: 'Composiciones públicas' },
+      ],
+    },
+    {
+      title: 'Economía y mapas',
+      items: [
+        ...mine([{ to: '/islas', icon: TreePalm, label: 'Mis Islas' }]),
+        { to: '/crafteo', icon: ChefHat, label: 'Crafteo' },
+        { to: '/avalon', icon: MapIcon, label: 'Ávalon' },
+      ],
+    },
   ];
+  const navItems = sections.flatMap((s) => s.items);
+  const mists = inMists(location.pathname);
 
   // La sección activa es la de ruta más larga que coincida (/composiciones/publicas gana a /composiciones).
   const matches = (to) =>
@@ -83,13 +101,16 @@ export function AppNavbar() {
           )}
         >
           <ActiveIcon className="h-4 w-4 shrink-0 text-primary" />
-          <span className="hidden sm:inline max-w-[180px] truncate">{active.label}</span>
+          <span className="hidden sm:inline max-w-[180px] truncate">{mists ? 'Duo Mists' : active.label}</span>
           <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform duration-150 shrink-0', open && 'rotate-180')} />
         </button>
 
         {open && (
-          <div className="absolute left-0 top-full mt-1.5 z-[200] bg-card border border-border rounded-lg shadow-xl py-1 min-w-[180px]">
-            {navItems.map(({ to, icon: Icon, label }) => (
+          <div className="absolute left-0 top-full mt-1.5 z-[200] bg-card border border-border rounded-lg shadow-xl py-1 min-w-[210px] max-h-[calc(100vh-4rem)] overflow-y-auto">
+            {sections.map((section, i) => (
+              <div key={section.title} className={cn(i > 0 && 'mt-1 border-t border-border pt-1')}>
+                <p className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">{section.title}</p>
+            {section.items.map(({ to, icon: Icon, label }) => (
               <button
                 key={to}
                 onClick={() => {
@@ -106,12 +127,43 @@ export function AppNavbar() {
                 {isActive(to) && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />}
               </button>
             ))}
+              </div>
+            ))}
           </div>
         )}
       </div>
 
+      {/* Dentro del módulo, sus pestañas van aquí para no quitarle alto a la página. Fuera, un acceso directo. */}
+      {mists ? (
+        <nav className="flex items-center gap-0.5 min-w-0 overflow-x-auto">
+          {mistsItems.map(({ to, icon: Icon, label, short }) => (
+            <Link
+              key={to}
+              to={to}
+              title={label}
+              className={cn(
+                'flex items-center gap-1.5 shrink-0 rounded-md px-2.5 py-1.5 text-sm transition-colors',
+                isActive(to) ? 'bg-primary/15 text-primary font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-accent',
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              <span className="hidden xl:inline">{short}</span>
+            </Link>
+          ))}
+        </nav>
+      ) : (
+        <Link
+          to="/killboard/radar"
+          title="Radar, rastreados y killboard"
+          className="hidden md:flex items-center gap-1.5 shrink-0 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground hover:text-primary hover:bg-accent transition-colors"
+        >
+          <Radar className="h-4 w-4" />
+          Duo Mists
+        </Link>
+      )}
+
       {/* Reloj UTC (hora del servidor de Albion) */}
-      <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-primary/10 border border-primary/30 shrink-0">
+      <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-md bg-primary/10 border border-primary/30 shrink-0">
         <Clock className="h-4 w-4 text-primary shrink-0" />
         <span className="text-base font-mono font-extrabold text-primary tabular-nums leading-none tracking-tight">{utcTime}</span>
         <span className="text-sm font-bold text-primary/70 leading-none">UTC</span>

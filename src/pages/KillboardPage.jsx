@@ -118,12 +118,6 @@ export default function KillboardPage() {
           </h1>
           <p className="text-muted-foreground text-sm mt-0.5">Kills y muertes recientes de cualquier jugador, en vivo desde Albion</p>
         </div>
-        {user && (
-          <Button variant="outline" size="sm" onClick={() => navigate('/killboard/rastreados')}>
-            <Eye className="h-4 w-4" />
-            Jugadores rastreados
-          </Button>
-        )}
       </div>
 
       <PlayerSearch server={server} onServerChange={setServer} onSelect={(p) => open(p)} autoFocus={!playerId} />
