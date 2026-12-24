@@ -61,6 +61,7 @@ export function duoFromEvent(e) {
     time: eventTime(e),
     tags: duoTags(members),
     fameOk: fameOk(e),
+    capped: members.some(isCapped),
   };
 }
 
@@ -83,6 +84,24 @@ export const GEAR_LEVELS = [
   { value: 11, label: '8.3 o equivalente' },
   { value: 12, label: '8.4 o equivalente' },
 ];
+
+// ---- IP rebajado (Profundidades, Hellgate...) ----
+
+// IP que da el ítem por sí solo, sin contar la especialización del jugador.
+const QUALITY_IP = [0, 0, 20, 40, 60, 100];
+function itemIp(item) {
+  const m = /^T(\d)_[^@]*(?:@(\d))?/.exec(item?.Type ?? '');
+  return m ? 300 + 100 * Number(m[1]) + 100 * Number(m[2] ?? 0) + (QUALITY_IP[item.Quality] ?? 0) : 0;
+}
+function gearIp(eq) {
+  const weapon = itemIp(eq?.MainHand);
+  const offhand = /_2H_/.test(eq?.MainHand?.Type ?? '') ? weapon : itemIp(eq?.OffHand);
+  return (weapon + offhand + itemIp(eq?.Head) + itemIp(eq?.Armor) + itemIp(eq?.Shoes) + itemIp(eq?.Cape)) / 6;
+}
+// La especialización siempre suma: en kills reales de más de 1300 el IP normal queda 200 o más por encima del
+// equipo, y donde el juego lo rebaja queda por debajo (todo 8.4 da 1560 y sale 1350).
+const MIN_SPEC_IP = 100;
+export const isCapped = (m) => m.AverageItemPower > 0 && m.AverageItemPower < gearIp(m.Equipment) + MIN_SPEC_IP;
 
 // ---- Dúos caídos ----
 
@@ -169,8 +188,9 @@ export function buildFallen(deaths, partners, isTracked) {
 }
 
 // Qué dúos caídos se muestran. Los rastreados pasan siempre.
-export function matchesFallen(g, { deathPreset, deathGear, minIp }) {
+export function matchesFallen(g, { deathPreset, deathGear, minIp, hideCapped }) {
   if (g.tracked) return true;
+  if (hideCapped && g.members.some(isCapped)) return false;
   if (deathPreset === 'tagged' ? !g.tags.length : deathPreset !== 'all' && !g.tags.includes(deathPreset)) return false;
   if (minIp && g.members.some((m) => m.AverageItemPower > 0 && m.AverageItemPower < minIp)) return false;
   return g.gear >= (deathGear || 0);

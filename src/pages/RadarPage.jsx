@@ -576,6 +576,7 @@ function FiltersMenu({ radar }) {
           </div>
           <datalist id="radar-weapons">{weapons.map((w) => <option key={w} value={w} />)}</datalist>
           {check('hideLowFame', 'Ocultar kills sin fama o con muy poca')}
+          {check('hideCapped', 'Ocultar IP rebajado (Profundidades, Hellgate)')}
           {user && (
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <Checkbox checked={autoSave} onCheckedChange={(v) => setAutoSave(!!v)} />

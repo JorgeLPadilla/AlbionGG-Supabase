@@ -37,6 +37,7 @@ export const DEFAULT_FILTERS = {
   minGear: 0,
   maxAge: 30, // minutos desde su última kill; 0 = todo lo guardado
   hideLowFame: true,
+  hideCapped: true, // IP muy bajo para el equipo que llevan: Profundidades o Hellgate
   deathPreset: 'tagged',
   deathGear: 9,
   soundDuo: false,
@@ -76,9 +77,12 @@ export function beep(kind) {
 // Cuánto historial hace falta según el filtro de tiempo.
 const windowMs = (maxAge) => Math.max(FALLEN_WINDOW, (maxAge || HISTORY_HOURS * 60) * 60e3);
 
-// Vista del dúo según el filtro de fama: su última kill válida y cuántas lleva.
-function viewDuo(d, hideLowFame) {
-  const ok = hideLowFame ? d.sightings.filter((s) => s.fameOk) : d.sightings;
+// ¿Cuenta esta kill según los filtros de fama y de IP rebajado?
+const validSighting = (s, f) => (s.fameOk || !f.hideLowFame) && !(s.capped && f.hideCapped);
+
+// Vista del dúo: su última kill válida y cuántas lleva.
+function viewDuo(d, f) {
+  const ok = d.sightings.filter((s) => validSighting(s, f));
   if (!ok.length) return null;
   // De quien no pegó, la API solo da el arma: se completa con otra kill del dúo donde sí pegara.
   const members = ok[0].members.map((m) => {
@@ -224,7 +228,7 @@ export function RadarProvider({ children }) {
 
     const { filters: f, autoSave: save, names: n, server: srv } = opts.current;
     const toSave = save
-      ? sightings.filter((s) => s.tags.length && (s.fameOk || !f.hideLowFame) && matchesFilters(s, f, n)).sort((a, b) => a.time - b.time)
+      ? sightings.filter((s) => s.tags.length && validSighting(s, f) && matchesFilters(s, f, n)).sort((a, b) => a.time - b.time)
       : [];
     if (toSave.length) {
       try {
@@ -378,8 +382,8 @@ export function RadarProvider({ children }) {
 
   const views = useMemo(() => {
     const min = filters.maxAge ? now - filters.maxAge * 60e3 : 0;
-    return [...duos.values()].map((d) => viewDuo(d, filters.hideLowFame)).filter((d) => d && d.time >= min);
-  }, [duos, filters.hideLowFame, filters.maxAge, now]);
+    return [...duos.values()].map((d) => viewDuo(d, { hideLowFame: filters.hideLowFame, hideCapped: filters.hideCapped })).filter((d) => d && d.time >= min);
+  }, [duos, filters.hideLowFame, filters.hideCapped, filters.maxAge, now]);
 
   // Última muerte de cada jugador, para marcar en la lista a los dúos que ya cayeron.
   const lastDeath = useMemo(() => {

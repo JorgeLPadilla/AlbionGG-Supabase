@@ -1,7 +1,7 @@
 // Copia local de lo que ya cargó el radar (solo kills públicas), para que al recargar la página salga al
 // instante. Va en IndexedDB porque pesa varios MB y localStorage no da para tanto.
 
-const VERSION = 1; // subir si cambia la forma de lo guardado
+const VERSION = 2; // subir si cambia la forma de lo guardado
 const MAX_AGE = 24 * 3600e3;
 
 let db = null;
