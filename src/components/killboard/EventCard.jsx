@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PlayerLink } from './QuickProfile';
-import { Maximize2, Users } from 'lucide-react';
+import { ArrowRight, Maximize2, Users } from 'lucide-react';
 import { areaLabel, formatDateTime, formatFame, formatNumber, timeAgo } from '@/lib/killboard';
 import { cn } from '@/lib/utils';
 import { CaptionedSlot, EQUIP_ORDER } from './EventItem';
@@ -63,6 +63,11 @@ export function EventCard({ event, server, focusId, rivalId, now }) {
           >
             <style.Icon className="h-3 w-3" />
             {label}
+          </span>
+          {/* Del asesino a la víctima, con el color de lo que fue para el jugador que se está viendo. */}
+          <span className={cn('flex w-16 items-center sm:w-28', style.arrow)} title={`${event.Killer.Name} mató a ${event.Victim.Name}`}>
+            <span className="h-0.5 flex-1 rounded-full bg-gradient-to-r from-transparent to-current" />
+            <ArrowRight className="-ml-2 h-6 w-6 shrink-0" strokeWidth={2.5} />
           </span>
           <span className="text-sm font-bold text-primary" title="Fama">{formatFame(event.TotalVictimKillFame)}</span>
           <SilverValue server={server} items={equipmentItems(event.Victim.Equipment)} label="equipo" className="text-[11px]" />

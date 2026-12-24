@@ -16,10 +16,10 @@ export const KIND_STYLE = {
     label: 'Kill',
     Icon: Swords,
     card: 'border-emerald-500/25 hover:border-emerald-500/50',
-    pill: 'bg-emerald-500/15 text-emerald-400',
+    pill: 'bg-emerald-500/15 text-emerald-400', arrow: 'text-emerald-400',
   },
-  assist: { label: 'Asistencia', Icon: Handshake, card: 'border-sky-500/25 hover:border-sky-500/50', pill: 'bg-sky-500/15 text-sky-400' },
-  death: { label: 'Muerte', Icon: Skull, card: 'border-red-500/25 hover:border-red-500/50', pill: 'bg-red-500/15 text-red-400' },
+  assist: { label: 'Asistencia', Icon: Handshake, card: 'border-sky-500/25 hover:border-sky-500/50', pill: 'bg-sky-500/15 text-sky-400', arrow: 'text-sky-400' },
+  death: { label: 'Muerte', Icon: Skull, card: 'border-red-500/25 hover:border-red-500/50', pill: 'bg-red-500/15 text-red-400', arrow: 'text-red-400' },
 };
 
 // Acomodo del equipo como en el personaje del juego.
