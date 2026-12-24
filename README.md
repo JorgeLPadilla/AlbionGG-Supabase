@@ -66,7 +66,7 @@ Una función de Supabase lee las kills de América cada minuto y guarda 24 horas
 pide esa lista ya hecha en vez de leer la API de Albion desde cada navegador. Si el recolector no está
 instalado o lleva más de 5 minutos sin leer, el radar vuelve solo a leer la API directamente.
 
-1. Pega `supabase/migrations/20261223000000_radar_collector.sql` en el SQL Editor y dale a **Run**.
+1. Pega `supabase/migrations/20261223000000_radar_collector.sql` y luego `20261224000000_radar_crowd.sql` en el SQL Editor.
 2. En **Edge Functions** crea una función llamada `collect-kills` con el contenido de
    `supabase/functions/collect-kills/index.ts` y apaga **Verify JWT**.
 3. Para revisarlo: `select * from radar_state;` debe tener `finished_at` de hace menos de 2 minutos.

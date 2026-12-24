@@ -6,14 +6,17 @@ import { addTracked, eventTime, fetchFeed, fetchTracked, lastServer, rememberSer
 import {
   MAX_KILLER_GROUP,
   buildFallen,
+  crowdOf,
   duoFromEvent,
   fameOk,
   fetchWeaponNames,
+  isOpenWorld,
   matchesFallen,
   matchesFilters,
+  pairKey,
   saveScouted,
 } from '@/lib/radar';
-import { HISTORY_HOURS, fetchRadarFeed } from '@/lib/radarFeed';
+import { HISTORY_HOURS, fetchRadarCrowd, fetchRadarFeed } from '@/lib/radarFeed';
 import { loadRadarCache, saveRadarCache } from '@/lib/radarCache';
 
 const POLL_MS = 30 * 1000;
@@ -22,6 +25,7 @@ const CATCHUP_PAGES = 6;
 const MAX_DUOS = 1500;
 const MAX_SIGHTINGS = 20;
 const MAX_DEATHS = 4000;
+const MAX_FIGHTS = 12; // peleas con gente que se recuerdan de cada jugador
 const FALLEN_WINDOW = 60 * 60e3; // como mínimo; con más historial, los caídos cubren lo mismo que los dúos
 const NEW_MS = 30 * 1000; // cuánto queda iluminado lo recién llegado
 const CACHE_MS = 60 * 1000; // cada cuánto se guarda la copia local
@@ -37,6 +41,7 @@ export const DEFAULT_FILTERS = {
   minGear: 0,
   maxAge: 30, // minutos desde su última kill; 0 = todo lo guardado
   hideLowFame: true,
+  hideOpen: true, // últimamente matan en grupo o con mucha gente: no están en Duo Mists
   hideCapped: true, // IP muy bajo para el equipo que llevan: Profundidades o Hellgate
   deathPreset: 'tagged',
   deathGear: 9,
@@ -81,7 +86,7 @@ const windowMs = (maxAge) => Math.max(FALLEN_WINDOW, (maxAge || HISTORY_HOURS * 
 const validSighting = (s, f) => (s.fameOk || !f.hideLowFame) && !(s.capped && f.hideCapped);
 
 // Vista del dúo: su última kill válida y cuántas lleva.
-function viewDuo(d, f) {
+function viewDuo(d, f, crowd) {
   const ok = d.sightings.filter((s) => validSighting(s, f));
   if (!ok.length) return null;
   // De quien no pegó, la API solo da el arma: se completa con otra kill del dúo donde sí pegara.
@@ -89,7 +94,7 @@ function viewDuo(d, f) {
     if (m.AverageItemPower > 0) return m;
     return d.sightings.flatMap((s) => s.members).find((x) => x.Id === m.Id && x.AverageItemPower > 0) ?? m;
   });
-  return { ...ok[0], members, kills: ok.length, eventIds: ok.map((s) => s.event.EventId) };
+  return { ...ok[0], members, kills: ok.length, eventIds: ok.map((s) => s.event.EventId), openWorld: isOpenWorld(members, ok.map((s) => s.time), crowd) };
 }
 
 // source: 'collector' (Supabase) o 'direct' (la API de Albion desde este navegador).
@@ -116,6 +121,7 @@ export function RadarProvider({ children }) {
   const [duos, setDuos] = useState(() => new Map());
   const [deaths, setDeaths] = useState([]);
   const [partners, setPartners] = useState(() => new Map()); // id -> { mate, time }
+  const [crowd, setCrowd] = useState(() => new Map()); // id -> peleas con más gente
   const [stats, setStats] = useState(EMPTY_STATS);
   const [names, setNames] = useState({});
   const [tracked, setTracked] = useState(() => new Set());
@@ -129,6 +135,8 @@ export function RadarProvider({ children }) {
   const busy = useRef(false);
   const loaded = useRef(null); // lo ya pedido al recolector: { from, minIp, seq, at }
   const savedAt = useRef(0);
+  const latest = useRef({ duos, crowd });
+  latest.current = { duos, crowd };
   const opts = useRef({});
   opts.current = { filters, autoSave: autoSave && !!user, names, server };
 
@@ -157,6 +165,17 @@ export function RadarProvider({ children }) {
   useEffect(() => localStorage.setItem(FILTER_KEY, JSON.stringify(filters)), [filters]);
   useEffect(() => localStorage.setItem(AUTOSAVE_KEY, autoSave ? '1' : '0'), [autoSave]);
 
+  const addCrowd = useCallback((more) => {
+    if (!more.size) return;
+    const next = new Map(latest.current.crowd);
+    for (const [id, fights] of more) {
+      const all = new Map([...(next.get(id) ?? []), ...fights].map((f) => [f.id, f]));
+      next.set(id, [...all.values()].sort((a, b) => b.time - a.time).slice(0, MAX_FIGHTS));
+    }
+    latest.current = { ...latest.current, crowd: next };
+    setCrowd(next);
+  }, []);
+
   // Mete los eventos nuevos: kills de dúos, muertes y parejas vistas.
   const ingest = useCallback(async (events, initial) => {
     const fresh = [];
@@ -171,6 +190,10 @@ export function RadarProvider({ children }) {
       fresh.forEach((e) => live.current.set(e.EventId, Date.now()));
       setTimeout(() => setNow(Date.now()), NEW_MS + 100); // apaga el brillo a tiempo, sin esperar a la siguiente consulta
     }
+
+    const fights = new Map();
+    for (const c of fresh.map(crowdOf)) for (const id of c?.players ?? []) fights.set(id, [...(fights.get(id) ?? []), c.fight]);
+    addCrowd(fights);
 
     const sightings = fresh.map(duoFromEvent).filter(Boolean);
     if (sightings.length) {
@@ -227,8 +250,13 @@ export function RadarProvider({ children }) {
     setStats((s) => ({ ...s, events: s.events + fresh.length, newest: Math.max(s.newest ?? 0, newest) }));
 
     const { filters: f, autoSave: save, names: n, server: srv } = opts.current;
+    const open = (s) => {
+      const known = latest.current.duos.get(s.key)?.sightings ?? [];
+      const times = new Map([...known, ...sightings.filter((x) => x.key === s.key)].filter((x) => validSighting(x, f)).map((x) => [x.event.EventId, x.time]));
+      return isOpenWorld(s.members, [...times.values()], latest.current.crowd);
+    };
     const toSave = save
-      ? sightings.filter((s) => s.tags.length && validSighting(s, f) && matchesFilters(s, f, n)).sort((a, b) => a.time - b.time)
+      ? sightings.filter((s) => s.tags.length && validSighting(s, f) && matchesFilters(s, f, n) && !(f.hideOpen && open(s))).sort((a, b) => a.time - b.time)
       : [];
     if (toSave.length) {
       try {
@@ -238,7 +266,7 @@ export function RadarProvider({ children }) {
         setStats((s) => ({ ...s, error: `No se pudieron guardar en pre-rastreados: ${errorText(e)}` }));
       }
     }
-  }, []);
+  }, [addCrowd]);
 
   const poll = useCallback(
     // initial: lo que llegue no cuenta como nuevo. catchUp: ya hay una copia reciente, solo falta lo último.
@@ -258,6 +286,13 @@ export function RadarProvider({ children }) {
         const feed = await fetchRadarFeed(srv, { from, minIp: ip, after: full ? 0 : prev.seq }).catch(() => null);
         if (!current()) return;
         if (feed) {
+          // Antes de mostrarlos: si están en mundo abierto no deben ni sonar. Se pide también de los que ya están en la lista.
+          const known = [...latest.current.duos.values()].sort((a, b) => b.time - a.time).flatMap((d) => d.sightings[0].members);
+          const news = feed.events.flatMap((e) => [...(e.groupMemberCount === 2 ? e.GroupMembers : []), e.Victim, e.VictimMate]);
+          const ids = [...new Set([...news, ...known].filter(Boolean).map((p) => p.Id))];
+          const fights = await fetchRadarCrowd(srv, ids).catch(() => new Map());
+          if (!current()) return;
+          addCrowd(fights);
           loaded.current = { ...(full ? { from, minIp: ip } : prev), seq: feed.seq, at: Date.now() };
           await ingest(feed.events, full || initial);
           if (current())
@@ -308,7 +343,7 @@ export function RadarProvider({ children }) {
         setNow(Date.now());
       }
     },
-    [ingest],
+    [ingest, addCrowd],
   );
 
   // Al empezar y al cambiar de servidor se parte de la copia local, si hay, y luego se pide lo que falta.
@@ -320,6 +355,8 @@ export function RadarProvider({ children }) {
     setDuos(new Map());
     setDeaths([]);
     setPartners(new Map());
+    latest.current = { duos: new Map(), crowd: new Map() };
+    setCrowd(new Map());
     loaded.current = null;
     setStats(EMPTY_STATS);
     savedAt.current = Date.now();
@@ -332,6 +369,8 @@ export function RadarProvider({ children }) {
         setDuos(c.duos);
         setDeaths(c.deaths);
         setPartners(c.partners);
+        latest.current = { duos: c.duos, crowd: c.crowd };
+        setCrowd(c.crowd);
         setStats({ ...c.stats, error: '' });
         setNow(Date.now());
       }
@@ -344,7 +383,7 @@ export function RadarProvider({ children }) {
 
   // Copia local: la primera en cuanto termina la carga, luego como mucho una por minuto y al salir de la pestaña.
   const snapshot = useRef(null);
-  snapshot.current = stats.lastPoll && { duos, deaths, partners, stats };
+  snapshot.current = stats.lastPoll && { duos, deaths, partners, crowd, stats };
   const saveCache = useCallback(() => {
     if (!snapshot.current) return;
     savedAt.current = Date.now();
@@ -380,10 +419,12 @@ export function RadarProvider({ children }) {
 
   const isFresh = useCallback((eventId) => now - (live.current.get(eventId) ?? 0) < NEW_MS, [now]);
 
-  const views = useMemo(() => {
+  const allViews = useMemo(() => {
     const min = filters.maxAge ? now - filters.maxAge * 60e3 : 0;
-    return [...duos.values()].map((d) => viewDuo(d, { hideLowFame: filters.hideLowFame, hideCapped: filters.hideCapped })).filter((d) => d && d.time >= min);
-  }, [duos, filters.hideLowFame, filters.hideCapped, filters.maxAge, now]);
+    return [...duos.values()].map((d) => viewDuo(d, { hideLowFame: filters.hideLowFame, hideCapped: filters.hideCapped }, crowd)).filter((d) => d && d.time >= min);
+  }, [duos, filters.hideLowFame, filters.hideCapped, filters.maxAge, crowd, now]);
+  const views = useMemo(() => (filters.hideOpen ? allViews.filter((d) => !d.openWorld) : allViews), [allViews, filters.hideOpen]);
+  const openCount = useMemo(() => allViews.filter((d) => d.openWorld && matchesFilters(d, filters, names)).length, [allViews, filters, names]);
 
   // Última muerte de cada jugador, para marcar en la lista a los dúos que ya cayeron.
   const lastDeath = useMemo(() => {
@@ -417,8 +458,12 @@ export function RadarProvider({ children }) {
     [deaths, partners, tracked, server],
   );
   const fallen = useMemo(
-    () => allFallen.filter((g) => now - g.time < windowMs(filters.maxAge) && matchesFallen(g, filters)),
-    [allFallen, filters, now],
+    () => allFallen.filter((g) => {
+      if (!filters.hideOpen || g.tracked || g.members.length < 2) return true;
+      const seenClean = duos.get(pairKey(g.members[0].Id, g.members[1].Id))?.sightings ?? [];
+      return !isOpenWorld(g.members, seenClean.filter((s) => validSighting(s, filters)).map((s) => s.time), crowd);
+    }).filter((g) => now - g.time < windowMs(filters.maxAge) && matchesFallen(g, filters)),
+    [allFallen, filters, duos, crowd, now],
   );
 
   // Avisos con sonido, una vez por evento y solo de lo que llega en vivo.
@@ -463,7 +508,7 @@ export function RadarProvider({ children }) {
 
   const value = {
     start, server, setServer, filters, patchFilters, autoSave, setAutoSave, paused, setPaused, names, stats, savedCount, now,
-    list, counts, fallen, isFresh, isNewDuo, isTracked, trackPlayers, saveDuo,
+    list, counts, openCount, fallen, isFresh, isNewDuo, isTracked, trackPlayers, saveDuo,
   };
   return <RadarContext.Provider value={value}>{children}</RadarContext.Provider>;
 }

@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 const GEAR = ['MainHand', 'OffHand', 'Head', 'Armor', 'Shoes', 'Cape', 'Mount'];
 const EXTRA_GEAR = ['Bag', 'Food', 'Potion']; // solo en 1 columna, donde sobra ancho
 const ROWS = 100; // con 8 horas de historial puede haber cientos de dúos
-const LAYOUT_KEY = 'albion-radar-layout';
+const LAYOUT_KEY = 'albion-radar-layout-v2';
 const AGES = [
   { value: 10, label: '10 minutos' },
   { value: 20, label: '20 minutos' },
@@ -55,7 +55,7 @@ export default function RadarPage() {
   const radar = useRadar();
   const { filters, patchFilters, stats, now, list, counts, fallen, paused, setPaused, server } = radar;
   const [view, setView] = useState('duos'); // solo en pantallas angostas, donde no caben las dos columnas
-  const [single, setSingle] = useState(() => localStorage.getItem(LAYOUT_KEY) === 'single');
+  const [single, setSingle] = useState(() => localStorage.getItem(LAYOUT_KEY) !== 'extended');
   const [recap, setRecap] = useState(null);
   useEffect(() => localStorage.setItem(LAYOUT_KEY, single ? 'single' : 'extended'), [single]);
   const [limit, setLimit] = useState(ROWS);
@@ -233,6 +233,9 @@ function DuoRow({ duo, radar, onKill, onDeath, wide }) {
           <Swords className="mr-0.5 inline h-2.5 w-2.5" />
           {duo.kills}
         </span>
+        {duo.openWorld && (
+          <span className="mt-0.5 rounded bg-red-500/20 px-1 text-[9px] font-semibold text-red-300" title="Últimamente matan en grupo de 3 o más, o casi siempre con más gente">ABIERTO</span>
+        )}
         {glow && <span className="mt-0.5 rounded bg-foreground px-1 text-[10px] font-bold text-background">NUEVO</span>}
       </div>
 
@@ -576,6 +579,7 @@ function FiltersMenu({ radar }) {
           </div>
           <datalist id="radar-weapons">{weapons.map((w) => <option key={w} value={w} />)}</datalist>
           {check('hideLowFame', 'Ocultar kills sin fama o con muy poca')}
+          {check('hideOpen', `Ocultar los que gankean en mundo abierto${radar.openCount ? ` (${radar.openCount})` : ''}`)}
           {check('hideCapped', 'Ocultar IP rebajado (Profundidades, Hellgate)')}
           {user && (
             <label className="flex items-center gap-2 text-sm text-muted-foreground">

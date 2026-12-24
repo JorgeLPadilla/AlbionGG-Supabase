@@ -103,6 +103,39 @@ function gearIp(eq) {
 const MIN_SPEC_IP = 100;
 export const isCapped = (m) => m.AverageItemPower > 0 && m.AverageItemPower < gearIp(m.Equipment) + MIN_SPEC_IP;
 
+// ---- Mundo abierto ----
+
+// Pelea con más gente que el dúo: { id, time, size (su grupo), outsiders (ajenos al grupo) }. null = pelea limpia o en solitario.
+export function crowdOf(e) {
+  const size = e.groupMemberCount ?? 1;
+  if (size < 2) return null;
+  const ids = new Set([e.Killer.Id, ...(e.GroupMembers ?? []).map((m) => m.Id)]);
+  const outsiders = (e.Participants ?? []).filter((p) => !ids.has(p.Id)).length;
+  if (size === 2 && !outsiders) return null;
+  return { players: [...ids], fight: { id: e.EventId, time: eventTime(e), size, outsiders } };
+}
+
+// En Duo Mists no se puede ir en grupo de 3 o más, así que eso pesa más que una kill limpia. Un metiche en la
+// pelea pesa poco: le pasa a cualquiera, y solo cuenta si se repite.
+const GROUP_WEIGHT = 1.5;
+const OUTSIDER_WEIGHT = 0.5;
+const MIN_EVIDENCE = 1.5; // una pelea en grupo, o tres con metiches
+const HALF_LIFE = 30 * 60e3; // lo reciente manda: si cambian de contenido, se nota pronto
+const EVIDENCE_WINDOW = 2 * 3600e3;
+
+// ¿Últimamente pelean más con gente que solos los dos?
+export function isOpenWorld(members, cleanTimes, crowd) {
+  const fights = [...new Map(members.flatMap((m) => crowd.get(m.Id) ?? []).map((f) => [f.id, f])).values()];
+  if (!fights.length) return false;
+  const last = Math.max(...cleanTimes, ...fights.map((f) => f.time));
+  const recent = fights.filter((f) => last - f.time <= EVIDENCE_WINDOW);
+  const weight = (f) => (f.size > 2 ? GROUP_WEIGHT : OUTSIDER_WEIGHT);
+  if (recent.reduce((n, f) => n + weight(f), 0) < MIN_EVIDENCE) return false;
+  const decay = (t) => 0.5 ** ((last - t) / HALF_LIFE);
+  const open = recent.reduce((n, f) => n + weight(f) * decay(f.time), 0);
+  return open > cleanTimes.reduce((n, t) => n + decay(t), 0);
+}
+
 // ---- Dúos caídos ----
 
 const PARTNER_TTL = 3 * 3600e3; // cuánto se confía en una pareja vista

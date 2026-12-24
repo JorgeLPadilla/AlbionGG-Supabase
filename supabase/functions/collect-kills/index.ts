@@ -126,6 +126,20 @@ export function pick(events, seenPartners, tracked) {
   return rows;
 }
 
+// Peleas con más gente: en grupo de 3 o más, o en dúo con gente ajena. Misma regla que crowdOf() en src/lib/radar.js.
+export function crowdRows(events) {
+  const rows = [];
+  for (const e of events) {
+    const size = e.groupMemberCount ?? 1;
+    if (size < 2) continue;
+    const ids = new Set([e.Killer.Id, ...(e.GroupMembers ?? []).map((m) => m.Id)]);
+    const outsiders = (e.Participants ?? []).filter((p) => !ids.has(p.Id)).length;
+    if (size === 2 && !outsiders) continue;
+    for (const player_id of ids) rows.push({ player_id, event_id: e.EventId, at: e.TimeStamp, size, outsiders });
+  }
+  return rows;
+}
+
 // ---- Red ----
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -201,6 +215,9 @@ Deno.serve(async () => {
     const { partners: known, tracked } = await rpc('collector_lookup', { p_server, p_players: victims });
     // Lo visto en esta misma lectura cuenta si es más nuevo que lo guardado.
     for (const [id, p] of partners) if (!known[id] || known[id].at < p.at) known[id] = p;
+
+    // Si falta la migración radar_crowd, el resto del radar sigue funcionando.
+    await rpc('collector_crowd', { p_server, p_rows: crowdRows(events) }).catch((e) => console.error(e));
 
     const rows = pick(events, known, new Set(tracked));
     const saved = await rpc('collector_save', {
