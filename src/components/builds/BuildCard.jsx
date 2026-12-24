@@ -1,6 +1,7 @@
-import { Globe, Lock, Pencil, Shield, Trash2 } from 'lucide-react';
+import { Globe, Lock, Pencil, Repeat2, Shield, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CombatBadge } from './Combat';
 import { ItemIcon } from './ItemIcon';
 import { contentLabel } from '@/lib/albion';
 
@@ -37,6 +38,13 @@ export function BuildCard({ build, equipment, loading, showOwner, showVisibility
         <span className="block font-semibold text-foreground text-sm leading-tight truncate">{build.name}</span>
         <div className="flex flex-wrap gap-1">
           <Badge variant="secondary" className="text-xs">{contentLabel(build)}</Badge>
+          <CombatBadge of={build} />
+          {build.build_swaps?.length > 0 && (
+            <Badge variant="outline" className="text-xs gap-1 text-muted-foreground">
+              <Repeat2 className="h-3 w-3" />
+              {build.build_swaps.length} {build.build_swaps.length === 1 ? 'swap' : 'swaps'}
+            </Badge>
+          )}
           {showGuild && build.guilds && (
             <Badge variant="outline" className="text-xs gap-1 border-primary/30 text-primary" title={build.guilds.name}>
               <Shield className="h-3 w-3" />

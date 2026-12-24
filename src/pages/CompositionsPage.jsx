@@ -8,7 +8,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { selectCls } from '@/components/builds/ItemSelectorDialog';
 import { CompositionCard } from '@/components/compositions/CompositionCard';
 import { CompositionFormDialog } from '@/components/compositions/CompositionFormDialog';
-import { CONTENT_TYPES, norm } from '@/lib/albion';
+import { CombatFilter } from '@/components/builds/Combat';
+import { CONTENT_TYPES, combatOf, norm } from '@/lib/albion';
 import { useAuth } from '@/lib/auth';
 import {
   COMP_SELECT,
@@ -31,6 +32,7 @@ export default function CompositionsPage({ mode, guildId, canManage = false, emb
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [content, setContent] = useState('');
+  const [combat, setCombat] = useState('');
   const [editing, setEditing] = useState(null); // null = cerrado; {} = nueva
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -62,8 +64,9 @@ export default function CompositionsPage({ mode, guildId, canManage = false, emb
     let list = comps ?? [];
     if (search) list = list.filter((c) => norm(c.name).includes(norm(search)));
     if (content) list = list.filter((c) => c.content_type === content);
+    if (combat) list = list.filter((c) => combatOf(c) === combat);
     return list;
-  }, [comps, search, content]);
+  }, [comps, search, content, combat]);
 
   async function confirmDelete() {
     setDeleting(true);
@@ -79,10 +82,11 @@ export default function CompositionsPage({ mode, guildId, canManage = false, emb
     }
   }
 
-  const hasFilters = search || content;
+  const hasFilters = search || content || combat;
   const clearFilters = () => {
     setSearch('');
     setContent('');
+    setCombat('');
   };
 
   return (
@@ -120,6 +124,7 @@ export default function CompositionsPage({ mode, guildId, canManage = false, emb
             <option key={c.id} value={c.id}>{c.label}</option>
           ))}
         </select>
+        <CombatFilter value={combat} onChange={setCombat} />
         {hasFilters && (
           <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground gap-1" onClick={clearFilters}>
             <X className="h-3 w-3" />
@@ -177,7 +182,7 @@ export default function CompositionsPage({ mode, guildId, canManage = false, emb
       )}
 
       {filtered.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3 items-start">
           {filtered.map((c) => (
             <CompositionCard
               key={c.id}

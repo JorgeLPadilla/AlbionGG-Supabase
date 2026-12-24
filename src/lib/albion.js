@@ -30,6 +30,10 @@ export const SLOTS = [
 
 export const SLOT_LABEL = Object.fromEntries(SLOTS.map((s) => [s.id, s.label]));
 
+// Ranuras que admiten swaps (piezas alternativas) y cuántos, además de la principal.
+export const SWAP_SLOTS = new Set(['mainhand', 'offhand', 'head', 'armor', 'shoes', 'cape', 'food', 'potion']);
+export const MAX_SWAPS = 3;
+
 // Teclas de hechizo que tiene cada ranura. Capa, bolsa, montura y consumibles no tienen
 // hechizos que se elijan.
 export const SLOT_SPELL_KEYS = {
@@ -76,6 +80,18 @@ export const CONTENT_TYPES = [
 ];
 
 export const CONTENT_BY_ID = Object.fromEntries(CONTENT_TYPES.map((c) => [c.id, c]));
+
+export const COMBATS = [
+  { id: 'pvp', label: 'PvP', hint: 'Contra otros jugadores' },
+  { id: 'pve', label: 'PvE', hint: 'Contra criaturas' },
+];
+
+// Contenidos que solo pueden ser una cosa. En los demás (Avalon, Mists…) se elige.
+const FIXED_COMBAT = { zvz: 'pvp', arena: 'pvp', hellgate: 'pvp', pve: 'pve' };
+export const fixedCombat = (contentType) => FIXED_COMBAT[contentType] ?? null;
+
+// PvP o PvE de una build o composición; null si no se indicó.
+export const combatOf = ({ content_type, combat }) => fixedCombat(content_type) ?? combat ?? null;
 
 // "Hellgate 2v2", "Mists Solo", "ZvZ · 20 jugadores"
 export function contentLabel({ content_type, content_variant, party_size }) {

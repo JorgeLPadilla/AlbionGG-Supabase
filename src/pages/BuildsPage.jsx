@@ -11,7 +11,8 @@ import { BuildCard } from '@/components/builds/BuildCard';
 import { BuildPreview } from '@/components/builds/BuildPreview';
 import { BuildFormDialog } from '@/components/builds/BuildFormDialog';
 import { selectCls } from '@/components/builds/ItemSelectorDialog';
-import { CONTENT_BY_ID, CONTENT_TYPES, contentLabel, norm } from '@/lib/albion';
+import { CONTENT_BY_ID, CONTENT_TYPES, combatOf, contentLabel, norm } from '@/lib/albion';
+import { CombatBadge, CombatFilter } from '@/components/builds/Combat';
 import { useAuth } from '@/lib/auth';
 import { BUILD_SELECT, deleteBuild, hydrate, metaFromBuild, toState } from '@/lib/builds';
 import { errorText, supabase } from '@/lib/supabase';
@@ -28,6 +29,7 @@ export default function BuildsPage({ mode, guildId, canManage = false, embedded 
   const [search, setSearch] = useState('');
   const [content, setContent] = useState('');
   const [variant, setVariant] = useState('');
+  const [combat, setCombat] = useState('');
   const [preview, setPreview] = useState(null);
   const [editing, setEditing] = useState(null); // null = cerrado; {} = nueva; {...} = editar
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -76,14 +78,16 @@ export default function BuildsPage({ mode, guildId, canManage = false, embedded 
     }
     if (content) list = list.filter((b) => b.content_type === content);
     if (variant) list = list.filter((b) => b.content_variant === variant);
+    if (combat) list = list.filter((b) => combatOf(b) === combat);
     return list;
-  }, [builds, search, content, variant, states]);
+  }, [builds, search, content, variant, combat, states]);
 
-  const hasFilters = search || content;
+  const hasFilters = search || content || combat;
   const clearFilters = () => {
     setSearch('');
     setContent('');
     setVariant('');
+    setCombat('');
   };
 
   const openEdit = (b) =>
@@ -166,6 +170,7 @@ export default function BuildsPage({ mode, guildId, canManage = false, embedded 
             ))}
           </select>
         )}
+        <CombatFilter value={combat} onChange={setCombat} />
         {hasFilters && (
           <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground gap-1" onClick={clearFilters}>
             <X className="h-3 w-3" />
@@ -248,6 +253,7 @@ export default function BuildsPage({ mode, guildId, canManage = false, embedded 
             <DialogDescription asChild>
               <div className="flex flex-wrap items-center gap-1.5 mt-1">
                 {preview && <Badge variant="secondary" className="text-xs">{contentLabel(preview)}</Badge>}
+                {preview && <CombatBadge of={preview} />}
                 {!mine && preview?.profiles?.username && (
                   <span className="text-xs text-muted-foreground">por {preview.profiles.username}</span>
                 )}
@@ -259,6 +265,7 @@ export default function BuildsPage({ mode, guildId, canManage = false, embedded 
             <BuildPreview
               equipment={states[preview.id]?.equipment}
               spells={states[preview.id]?.spells}
+              swaps={states[preview.id]?.swaps}
               spellOptions={catalog.spellOptions}
             />
           )}

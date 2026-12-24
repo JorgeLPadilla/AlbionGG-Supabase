@@ -13,7 +13,7 @@ export const selectCls =
 const MAX_RESULTS = 240;
 
 // Ventana para elegir el ítem de una ranura. Muestra un ítem por tipo, siempre en T8.
-export function ItemSelectorDialog({ open, onOpenChange, slot, selectedBaseId, onSelect }) {
+export function ItemSelectorDialog({ open, onOpenChange, slot, selectedBaseId, exclude, title, onSelect }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -48,6 +48,7 @@ export function ItemSelectorDialog({ open, onOpenChange, slot, selectedBaseId, o
     return items
       .filter(
         (i) =>
+          !exclude?.includes(i.base_id) &&
           (!category || i.category === category) &&
           (!q ||
             norm(i.name_es).includes(q) ||
@@ -59,13 +60,13 @@ export function ItemSelectorDialog({ open, onOpenChange, slot, selectedBaseId, o
         const c = prettyCategory(a.category).localeCompare(prettyCategory(b.category), 'es');
         return c !== 0 ? c : (a.name_es ?? '').localeCompare(b.name_es ?? '', 'es');
       });
-  }, [items, search, category]);
+  }, [items, search, category, exclude]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-2rem)] max-w-2xl h-[80vh] overflow-hidden flex flex-col gap-4">
         <DialogHeader>
-          <DialogTitle>Seleccionar {SLOT_LABEL[slot] ?? 'ítem'}</DialogTitle>
+          <DialogTitle>{title ?? `Seleccionar ${SLOT_LABEL[slot] ?? 'ítem'}`}</DialogTitle>
         </DialogHeader>
 
         <div className="flex gap-2 flex-wrap shrink-0">

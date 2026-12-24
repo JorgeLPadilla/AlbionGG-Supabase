@@ -1,21 +1,13 @@
 import { ChevronRight, Globe, Lock, Pencil, Shield, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ItemIcon } from '@/components/builds/ItemIcon';
-import { contentLabel } from '@/lib/albion';
-import { MAX_COMP_ROLES, sortedEntries } from '@/lib/compositions';
+import { CombatBadge } from '@/components/builds/Combat';
+import { compContent, playersLabel, sortedEntries } from '@/lib/compositions';
+import { CompositionPlayers } from './CompositionPlayers';
 
-const ICON = 34;
-const GAP = 2;
-
-// Tarjeta de composición como en el AlbionGG original: nombre, modo, roles y las armas en filas de 10.
+// Tarjeta de composición: nombre, modo, jugadores y su equipo.
 export function CompositionCard({ comp, states, showOwner, showVisibility, showGuild, onOpen, onEdit, onDelete }) {
-  const entries = sortedEntries(comp).slice(0, MAX_COMP_ROLES);
-  const weapons = entries.map((e) => {
-    const w = states?.[e.build_id]?.equipment.mainhand;
-    return { key: e.id, item: w?.item, enchantment: w?.enchantment ?? 0, name: w?.item?.name_es ?? e.builds?.name };
-  });
-  const rows = [weapons.slice(0, 10), weapons.slice(10, 20)].filter((r) => r.length);
+  const entries = sortedEntries(comp);
 
   return (
     <div
@@ -49,7 +41,8 @@ export function CompositionCard({ comp, states, showOwner, showVisibility, showG
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
-        <Badge variant="secondary" className="text-xs">{contentLabel(comp)}</Badge>
+        <Badge variant="secondary" className="text-xs">{compContent(comp).label}</Badge>
+        <CombatBadge of={comp} />
         {showGuild && comp.guilds && (
           <Badge variant="outline" className="text-xs gap-1 border-primary/30 text-primary" title={comp.guilds.name}>
             <Shield className="h-3 w-3" />
@@ -57,7 +50,7 @@ export function CompositionCard({ comp, states, showOwner, showVisibility, showG
           </Badge>
         )}
         <span className="text-xs text-muted-foreground">
-          {entries.length} {entries.length === 1 ? 'rol' : 'roles'}
+          {playersLabel(comp)}
         </span>
         {showVisibility &&
           (comp.is_public ? (
@@ -70,26 +63,10 @@ export function CompositionCard({ comp, states, showOwner, showVisibility, showG
         )}
       </div>
 
-      {rows.length > 0 ? (
-        <div className="space-y-0.5 overflow-x-auto">
-          {rows.map((row, i) => (
-            <div key={i} className="flex" style={{ width: 10 * ICON + 9 * GAP, gap: GAP }}>
-              {row.map((w) => (
-                <ItemIcon
-                  key={w.key}
-                  itemId={w.item?.id}
-                  slot="mainhand"
-                  tier={w.item?.tier}
-                  enchantment={w.enchantment}
-                  size={ICON}
-                  tooltip={w.name ?? 'Sin build'}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
+      {entries.length > 0 ? (
+        <CompositionPlayers entries={entries} states={states} />
       ) : (
-        <p className="text-xs text-muted-foreground italic">Sin roles todavía</p>
+        <p className="text-xs text-muted-foreground italic">Sin jugadores todavía</p>
       )}
     </div>
   );

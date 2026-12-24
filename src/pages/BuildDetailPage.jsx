@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { BuildPreview } from '@/components/builds/BuildPreview';
 import { BuildFormDialog } from '@/components/builds/BuildFormDialog';
+import { CombatBadge } from '@/components/builds/Combat';
 import { contentLabel } from '@/lib/albion';
 import { useAuth } from '@/lib/auth';
 import { canManageGuild, useMyGuilds } from '@/lib/guilds';
@@ -97,6 +98,7 @@ export default function BuildDetailPage() {
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge variant="secondary" className="text-xs">{contentLabel(data.build)}</Badge>
+              <CombatBadge of={data.build} />
               {data.build.profiles?.username && (
                 <span className="text-xs text-muted-foreground">por {data.build.profiles.username}</span>
               )}
@@ -104,7 +106,7 @@ export default function BuildDetailPage() {
             {data.build.description && <p className="text-sm text-muted-foreground whitespace-pre-line">{data.build.description}</p>}
           </CardHeader>
           <CardContent>
-            <BuildPreview equipment={data.equipment} spells={data.spells} spellOptions={data.spellOptions} />
+            <BuildPreview equipment={data.equipment} spells={data.spells} swaps={data.swaps} spellOptions={data.spellOptions} />
           </CardContent>
         </Card>
       )}
@@ -120,6 +122,7 @@ export default function BuildDetailPage() {
                   meta: metaFromBuild(data.build),
                   equipment: data.equipment,
                   spells: data.spells,
+                  swaps: data.swaps,
                   spellOptions: data.spellOptions,
                 }
               : null

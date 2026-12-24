@@ -31,8 +31,26 @@ function SpellButton({ spell, spellKey, selected, onClick }) {
 
 // Selección de hechizos por pieza, con círculos de color por tecla.
 // spells: { slot: { key: spellId } } · spellOptions: { base_id: { key: [spell] } }
-export function SpellPanel({ equipment, spells, spellOptions, onToggle }) {
-  const pieces = SLOTS.filter((s) => SLOT_SPELL_KEYS[s.id] && equipment[s.id]?.item);
+export function SpellPanel({ equipment, spells, swaps = {}, spellOptions, onToggle, onToggleSwap }) {
+  // Cada pieza con hechizos y, debajo, sus swaps.
+  const pieces = SLOTS.filter((s) => SLOT_SPELL_KEYS[s.id] && equipment[s.id]?.item).flatMap(({ id: slot, label }) => [
+    {
+      key: slot,
+      slot,
+      label,
+      item: equipment[slot].item,
+      chosen: spells[slot] ?? {},
+      toggle: (k, id) => onToggle(slot, k, id),
+    },
+    ...(swaps[slot] ?? []).map((s, i) => ({
+      key: `${slot}-${s.item.id}`,
+      slot,
+      label: `${label} · swap ${i + 1}`,
+      item: s.item,
+      chosen: s.spells,
+      toggle: (k, id) => onToggleSwap(slot, i, k, id),
+    })),
+  ]);
 
   if (pieces.length === 0) {
     return <p className="text-sm text-muted-foreground italic">Equipa un arma o armadura para elegir sus hechizos.</p>;
@@ -40,15 +58,13 @@ export function SpellPanel({ equipment, spells, spellOptions, onToggle }) {
 
   return (
     <div className="space-y-1">
-      {pieces.map(({ id: slot, label }) => {
-        const item = equipment[slot].item;
+      {pieces.map(({ key, slot, label, item, chosen, toggle }) => {
         const options = spellOptions[item.base_id];
-        const chosen = spells[slot] ?? {};
         const keys = SPELL_KEY_ORDER.filter((k) => SLOT_SPELL_KEYS[slot].includes(k) && options?.[k]?.length);
         const selectedCount = Object.keys(chosen).length;
 
         return (
-          <div key={slot} className="rounded border border-border/70 overflow-hidden">
+          <div key={key} className="rounded border border-border/70 overflow-hidden">
             <div className="flex items-center gap-2.5 px-3 py-2 bg-muted/20 flex-wrap">
               <ItemIcon itemId={item.id} slot={slot} size={32} showTier={false} />
               <div className="shrink-0 min-w-0" style={{ width: '9rem' }}>
@@ -96,7 +112,7 @@ export function SpellPanel({ equipment, spells, spellOptions, onToggle }) {
                           spell={spell}
                           spellKey={k}
                           selected={chosen[k] === spell.id}
-                          onClick={() => onToggle(slot, k, spell.id)}
+                          onClick={() => toggle(k, spell.id)}
                         />
                       ))}
                     </div>

@@ -66,6 +66,7 @@ export function ItemIcon({
   locked = false,
   selected = false,
   showTier = true,
+  fluid = false, // ocupa el ancho de su contenedor en vez de `size`
   onClick,
   className,
   tooltip,
@@ -94,7 +95,7 @@ export function ItemIcon({
       onMouseLeave={() => setAnchor(null)}
       onClick={onClick}
       className={cn('relative select-none shrink-0', onClick && 'cursor-pointer', className)}
-      style={{ width: size, height: size }}
+      style={fluid ? { width: '100%', aspectRatio: '1' } : { width: size, height: size }}
     >
       <ItemTooltip text={tooltip} anchor={anchor} />
 

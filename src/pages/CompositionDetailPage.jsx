@@ -6,17 +6,19 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { CombatBadge } from '@/components/builds/Combat';
 import { BuildPreview } from '@/components/builds/BuildPreview';
+import { MAX_FULL_SETS } from '@/components/compositions/CompositionPlayers';
 import { RoleTag } from '@/components/compositions/RoleTag';
 import { EquipmentSlotRow } from '@/components/compositions/EquipmentSlotRow';
 import { CompositionFormDialog } from '@/components/compositions/CompositionFormDialog';
-import { contentLabel } from '@/lib/albion';
 import { useAuth } from '@/lib/auth';
 import { canManageGuild, useMyGuilds } from '@/lib/guilds';
 import {
   COMP_SELECT,
-  MAX_COMP_ROLES,
   ROLE_BY_ID,
+  compContent,
+  playersLabel,
   hydrateCompositions,
   metaFromComposition,
   sortedEntries,
@@ -113,13 +115,14 @@ export default function CompositionDetailPage() {
 
   const comp = data?.comp;
   const entries = comp ? sortedEntries(comp) : [];
+  const large = entries.length > MAX_FULL_SETS; // en dos columnas para no bajar tanto
   // Personal: la edita su dueño. Del gremio: su líder y oficiales.
   const canEdit =
     !!user && !!comp && (comp.guild_id ? canManageGuild(roleIn(comp.guild_id)) : comp.owner_id === user.id);
   const previewState = preview ? data?.states[preview.build_id] : null;
 
   return (
-    <div className="p-4 sm:p-8 space-y-4 max-w-3xl mx-auto">
+    <div className={`p-4 sm:p-8 space-y-4 mx-auto ${large ? 'max-w-7xl' : 'max-w-3xl'}`}>
       <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={() => navigate(-1)}>
         <ArrowLeft className="h-4 w-4" />
         Volver
@@ -158,7 +161,8 @@ export default function CompositionDetailPage() {
                 </h1>
                 {comp.description && <p className="text-sm text-muted-foreground whitespace-pre-line">{comp.description}</p>}
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary" className="text-xs">{contentLabel(comp)}</Badge>
+                  <Badge variant="secondary" className="text-xs">{compContent(comp).label}</Badge>
+                  <CombatBadge of={comp} />
                   {comp.profiles?.username && <span className="text-xs text-muted-foreground">por {comp.profiles.username}</span>}
                 </div>
               </div>
@@ -187,14 +191,16 @@ export default function CompositionDetailPage() {
 
             <div className="space-y-2">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Roles ({entries.length}/{MAX_COMP_ROLES})
+                {playersLabel(comp)}
               </p>
               {entries.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-6">Sin roles definidos</p>
+                <p className="text-sm text-muted-foreground text-center py-6">Sin jugadores todavía</p>
               )}
-              {entries.map((e) => (
-                <EntryRow key={e.id} entry={e} state={data.states[e.build_id]} onPreview={() => setPreview(e)} />
-              ))}
+              <div className={large ? 'grid grid-cols-1 lg:grid-cols-2 gap-2' : 'space-y-2'}>
+                {entries.map((e) => (
+                  <EntryRow key={e.id} entry={e} state={data.states[e.build_id]} onPreview={() => setPreview(e)} />
+                ))}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -210,7 +216,12 @@ export default function CompositionDetailPage() {
             <DialogDescription>{preview?.notes || ' '}</DialogDescription>
           </DialogHeader>
           {previewState && (
-            <BuildPreview equipment={previewState.equipment} spells={previewState.spells} spellOptions={data.spellOptions} />
+            <BuildPreview
+              equipment={previewState.equipment}
+              spells={previewState.spells}
+              swaps={previewState.swaps}
+              spellOptions={data.spellOptions}
+            />
           )}
         </DialogContent>
       </Dialog>
