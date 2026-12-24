@@ -233,6 +233,14 @@ function DuoRow({ duo, radar, onKill, onDeath, wide }) {
           <Swords className="mr-0.5 inline h-2.5 w-2.5" />
           {duo.kills}
         </span>
+        {duo.crowdFight && (
+          <span
+            className="mt-0.5 rounded bg-sky-500/15 px-1 text-[9px] font-semibold text-sky-300"
+            title={`En su última pelea se metió más gente (${duo.crowdFight.outsiders} de fuera), pero seguían los dos juntos y con las mismas armas`}
+          >
+            +{duo.crowdFight.outsiders} GENTE
+          </span>
+        )}
         {duo.openWorld && (
           <span className="mt-0.5 rounded bg-red-500/20 px-1 text-[9px] font-semibold text-red-300" title="Últimamente matan en grupo de 3 o más, o casi siempre con más gente">ABIERTO</span>
         )}

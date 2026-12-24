@@ -105,14 +105,20 @@ export const isCapped = (m) => m.AverageItemPower > 0 && m.AverageItemPower < ge
 
 // ---- Mundo abierto ----
 
-// Pelea con más gente que el dúo: { id, time, size (su grupo), outsiders (ajenos al grupo) }. null = pelea limpia o en solitario.
+// Pelea con más gente que el dúo: { id, time, size (su grupo), outsiders (ajenos al grupo), weapon (la suya) }.
+// Devuelve [idDelJugador, pelea] de cada uno; vacío = pelea limpia o en solitario.
 export function crowdOf(e) {
   const size = e.groupMemberCount ?? 1;
-  if (size < 2) return null;
-  const ids = new Set([e.Killer.Id, ...(e.GroupMembers ?? []).map((m) => m.Id)]);
+  if (size < 2) return [];
+  const group = [e.Killer, ...(e.GroupMembers ?? [])];
+  const ids = new Set(group.map((m) => m.Id));
   const outsiders = (e.Participants ?? []).filter((p) => !ids.has(p.Id)).length;
-  if (size === 2 && !outsiders) return null;
-  return { players: [...ids], fight: { id: e.EventId, time: eventTime(e), size, outsiders } };
+  if (size === 2 && !outsiders) return [];
+  const all = [...(e.Participants ?? []), ...group];
+  return [...ids].map((id) => {
+    const weapon = weaponBase(weaponOf(all.find((p) => p.Id === id && weaponOf(p))));
+    return [id, { id: e.EventId, time: eventTime(e), size, outsiders, weapon }];
+  });
 }
 
 // En Duo Mists no se puede ir en grupo de 3 o más, así que eso pesa más que una kill limpia. Un metiche en la
@@ -121,19 +127,45 @@ const GROUP_WEIGHT = 1.5;
 const OUTSIDER_WEIGHT = 0.5;
 const MIN_EVIDENCE = 1.5; // una pelea en grupo, o tres con metiches
 const HALF_LIFE = 30 * 60e3; // lo reciente manda: si cambian de contenido, se nota pronto
-const EVIDENCE_WINDOW = 2 * 3600e3;
+export const EVIDENCE_WINDOW = 2 * 3600e3;
 
-// ¿Últimamente pelean más con gente que solos los dos?
-export function isOpenWorld(members, cleanTimes, crowd) {
-  const fights = [...new Map(members.flatMap((m) => crowd.get(m.Id) ?? []).map((f) => [f.id, f])).values()];
-  if (!fights.length) return false;
-  const last = Math.max(...cleanTimes, ...fights.map((f) => f.time));
-  const recent = fights.filter((f) => last - f.time <= EVIDENCE_WINDOW);
+// Junta las kills limpias del dúo (`sightings`) con sus peleas con más gente:
+// - openWorld: ¿últimamente pelean más con gente que solos los dos?
+// - lastFight: su pelea con metiches más reciente, si iban los dos en grupo de 2 y con las armas de siempre.
+//   Vale como haberlos visto otra vez.
+// Un DPS + healer casi nunca lleva esas mismas armas a otro contenido: para ellos una pelea así cuenta como de
+// Duo Mists, y basta con que la última haya sido de los dos solos en grupo para no darlos por idos.
+export function assessDuo(members, sightings, crowd) {
+  const lists = members.map((m) => new Map((crowd.get(m.Id) ?? []).map((f) => [f.id, f])));
+  const usual = members.map(
+    (m) => new Set([m, ...sightings.flatMap((s) => s.members).filter((x) => x.Id === m.Id)].map((x) => weaponBase(weaponOf(x))).filter(Boolean)),
+  );
+  // Si no se sabe el arma se da por buena.
+  const sameBuild = (f) =>
+    f.size === 2 &&
+    lists.every((l, i) => {
+      const mine = l.get(f.id);
+      return mine && (!mine.weapon || !usual[i].size || usual[i].has(mine.weapon));
+    });
+  const fights = [...new Map(lists.flatMap((l) => [...l])).values()];
+  const together = fights.filter(sameBuild);
+  const lastFight = together.reduce((a, f) => (!a || f.time > a.time ? f : a), null);
+  if (!fights.length) return { openWorld: false, lastFight };
+
+  const healer = duoTags(members).includes('healer');
+  const clean = [...sightings.map((s) => s.time), ...(healer ? together.map((f) => f.time) : [])];
+  const against = healer ? fights.filter((f) => !together.includes(f)) : fights;
+  if (healer && Math.max(0, ...clean) > Math.max(0, ...against.map((f) => f.time))) {
+    return { openWorld: false, lastFight };
+  }
+  const last = Math.max(...clean, ...fights.map((f) => f.time));
+  const recent = against.filter((f) => last - f.time <= EVIDENCE_WINDOW);
   const weight = (f) => (f.size > 2 ? GROUP_WEIGHT : OUTSIDER_WEIGHT);
-  if (recent.reduce((n, f) => n + weight(f), 0) < MIN_EVIDENCE) return false;
   const decay = (t) => 0.5 ** ((last - t) / HALF_LIFE);
-  const open = recent.reduce((n, f) => n + weight(f) * decay(f.time), 0);
-  return open > cleanTimes.reduce((n, t) => n + decay(t), 0);
+  const openWorld =
+    recent.reduce((n, f) => n + weight(f), 0) >= MIN_EVIDENCE &&
+    recent.reduce((n, f) => n + weight(f) * decay(f.time), 0) > clean.reduce((n, t) => n + decay(t), 0);
+  return { openWorld, lastFight };
 }
 
 // ---- Dúos caídos ----

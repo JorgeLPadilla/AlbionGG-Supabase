@@ -135,7 +135,13 @@ export function crowdRows(events) {
     const ids = new Set([e.Killer.Id, ...(e.GroupMembers ?? []).map((m) => m.Id)]);
     const outsiders = (e.Participants ?? []).filter((p) => !ids.has(p.Id)).length;
     if (size === 2 && !outsiders) continue;
-    for (const player_id of ids) rows.push({ player_id, event_id: e.EventId, at: e.TimeStamp, size, outsiders });
+    const all = [...(e.Participants ?? []), e.Killer, ...(e.GroupMembers ?? [])];
+    for (const player_id of ids) {
+      // El arma, sin tier: con ella se sabe si el dúo sigue con la build con la que se le detectó.
+      const type = all.find((p) => p.Id === player_id && p.Equipment?.MainHand?.Type)?.Equipment.MainHand.Type;
+      const weapon = type ? type.replace(/^T\d_/, '').split('@')[0] : null;
+      rows.push({ player_id, event_id: e.EventId, at: e.TimeStamp, size, outsiders, weapon });
+    }
   }
   return rows;
 }

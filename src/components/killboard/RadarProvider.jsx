@@ -4,13 +4,14 @@ import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/supabase';
 import { addTracked, eventTime, fetchFeed, fetchTracked, lastServer, rememberServer } from '@/lib/killboard';
 import {
+  EVIDENCE_WINDOW,
   MAX_KILLER_GROUP,
+  assessDuo,
   buildFallen,
   crowdOf,
   duoFromEvent,
   fameOk,
   fetchWeaponNames,
-  isOpenWorld,
   matchesFallen,
   matchesFilters,
   pairKey,
@@ -79,8 +80,10 @@ export function beep(kind) {
   }
 }
 
-// Cuánto historial hace falta según el filtro de tiempo.
+// Cuánto se muestra según el filtro de tiempo.
 const windowMs = (maxAge) => Math.max(FALLEN_WINDOW, (maxAge || HISTORY_HOURS * 60) * 60e3);
+// Y cuánto se pide: un dúo visto hace más de una hora puede seguir activo, peleando con metiches.
+const feedMs = (maxAge) => Math.max(EVIDENCE_WINDOW, windowMs(maxAge));
 
 // ¿Cuenta esta kill según los filtros de fama y de IP rebajado?
 const validSighting = (s, f) => (s.fameOk || !f.hideLowFame) && !(s.capped && f.hideCapped);
@@ -94,7 +97,10 @@ function viewDuo(d, f, crowd) {
     if (m.AverageItemPower > 0) return m;
     return d.sightings.flatMap((s) => s.members).find((x) => x.Id === m.Id && x.AverageItemPower > 0) ?? m;
   });
-  return { ...ok[0], members, kills: ok.length, eventIds: ok.map((s) => s.event.EventId), openWorld: isOpenWorld(members, ok.map((s) => s.time), crowd) };
+  const { openWorld, lastFight } = assessDuo(members, ok, crowd);
+  // Una pelea con metiches y las mismas armas también dice que siguen activos.
+  const crowdFight = lastFight?.time > ok[0].time ? lastFight : null;
+  return { ...ok[0], time: crowdFight?.time ?? ok[0].time, crowdFight, members, kills: ok.length, eventIds: ok.map((s) => s.event.EventId), openWorld };
 }
 
 // source: 'collector' (Supabase) o 'direct' (la API de Albion desde este navegador).
@@ -192,7 +198,7 @@ export function RadarProvider({ children }) {
     }
 
     const fights = new Map();
-    for (const c of fresh.map(crowdOf)) for (const id of c?.players ?? []) fights.set(id, [...(fights.get(id) ?? []), c.fight]);
+    for (const [id, fight] of fresh.flatMap(crowdOf)) fights.set(id, [...(fights.get(id) ?? []), fight]);
     addCrowd(fights);
 
     const sightings = fresh.map(duoFromEvent).filter(Boolean);
@@ -252,8 +258,8 @@ export function RadarProvider({ children }) {
     const { filters: f, autoSave: save, names: n, server: srv } = opts.current;
     const open = (s) => {
       const known = latest.current.duos.get(s.key)?.sightings ?? [];
-      const times = new Map([...known, ...sightings.filter((x) => x.key === s.key)].filter((x) => validSighting(x, f)).map((x) => [x.event.EventId, x.time]));
-      return isOpenWorld(s.members, [...times.values()], latest.current.crowd);
+      const clean = new Map([...known, ...sightings.filter((x) => x.key === s.key)].filter((x) => validSighting(x, f)).map((x) => [x.event.EventId, x]));
+      return assessDuo(s.members, [...clean.values()], latest.current.crowd).openWorld;
     };
     const toSave = save
       ? sightings.filter((s) => s.tags.length && validSighting(s, f) && matchesFilters(s, f, n) && !(f.hideOpen && open(s))).sort((a, b) => a.time - b.time)
@@ -279,7 +285,7 @@ export function RadarProvider({ children }) {
       try {
         // Primero el recolector: se pide todo si falta historial o si el filtro de IP bajó; si no, solo lo nuevo.
         const { maxAge, minIp } = opts.current.filters;
-        const from = Date.now() - windowMs(maxAge);
+        const from = Date.now() - feedMs(maxAge);
         const ip = Number(minIp) || 0;
         const prev = loaded.current;
         const full = !prev || from < prev.from - 60e3 || ip < prev.minIp || prev.at < from; // lo último: hubo una pausa larga y quedaría un hueco
@@ -412,7 +418,7 @@ export function RadarProvider({ children }) {
   useEffect(() => {
     const l = loaded.current;
     if (!started || !l) return;
-    if (Date.now() - windowMs(filters.maxAge) >= l.from - 60e3 && (Number(filters.minIp) || 0) >= l.minIp) return;
+    if (Date.now() - feedMs(filters.maxAge) >= l.from - 60e3 && (Number(filters.minIp) || 0) >= l.minIp) return;
     const id = setTimeout(() => poll(false), 600);
     return () => clearTimeout(id);
   }, [started, filters.maxAge, filters.minIp, poll]);
@@ -461,7 +467,7 @@ export function RadarProvider({ children }) {
     () => allFallen.filter((g) => {
       if (!filters.hideOpen || g.tracked || g.members.length < 2) return true;
       const seenClean = duos.get(pairKey(g.members[0].Id, g.members[1].Id))?.sightings ?? [];
-      return !isOpenWorld(g.members, seenClean.filter((s) => validSighting(s, filters)).map((s) => s.time), crowd);
+      return !assessDuo(g.members, seenClean.filter((s) => validSighting(s, filters)), crowd).openWorld;
     }).filter((g) => now - g.time < windowMs(filters.maxAge) && matchesFallen(g, filters)),
     [allFallen, filters, duos, crowd, now],
   );
