@@ -8,6 +8,7 @@ import { fetchRadarInventory } from '@/lib/radarFeed';
 import { cn } from '@/lib/utils';
 import { EQUIP_ORDER, GearSlot, EventItem } from './EventItem';
 import { PlayerBrief } from './PlayerBrief';
+import { KillArrow, sidesOf } from './KillArrow';
 import { SilverValue } from './SilverValue';
 import { equipmentItems } from '@/lib/prices';
 
@@ -16,10 +17,23 @@ export const KIND_STYLE = {
     label: 'Kill',
     Icon: Swords,
     card: 'border-emerald-500/25 hover:border-emerald-500/50',
-    pill: 'bg-emerald-500/15 text-emerald-400', arrow: 'text-emerald-400',
+    pill: 'bg-emerald-500/15 text-emerald-400',
+    arrow: 'text-emerald-400',
   },
-  assist: { label: 'Asistencia', Icon: Handshake, card: 'border-sky-500/25 hover:border-sky-500/50', pill: 'bg-sky-500/15 text-sky-400', arrow: 'text-sky-400' },
-  death: { label: 'Muerte', Icon: Skull, card: 'border-red-500/25 hover:border-red-500/50', pill: 'bg-red-500/15 text-red-400', arrow: 'text-red-400' },
+  assist: {
+    label: 'Asistencia',
+    Icon: Handshake,
+    card: 'border-sky-500/25 hover:border-sky-500/50',
+    pill: 'bg-sky-500/15 text-sky-400',
+    arrow: 'text-sky-400',
+  },
+  death: {
+    label: 'Muerte',
+    Icon: Skull,
+    card: 'border-red-500/25 hover:border-red-500/50',
+    pill: 'bg-red-500/15 text-red-400',
+    arrow: 'text-red-400',
+  },
 };
 
 // Acomodo del equipo como en el personaje del juego.
@@ -210,6 +224,7 @@ function RecapBody({ event, server, focusId, kind, now, open, onPlayer }) {
   const count = event.numberOfParticipants || participants.length || 1;
   const fame = event.TotalVictimKillFame ?? 0;
   const area = areaLabel(event.KillArea);
+  const [left, right] = sidesOf(event, focusId);
 
   return (
     <>
@@ -227,16 +242,18 @@ function RecapBody({ event, server, focusId, kind, now, open, onPlayer }) {
 
       <div className="mt-5 grid items-center gap-6 md:grid-cols-[1fr_auto_1fr]">
         <PaperDoll
-          player={event.Killer}
+          player={left}
           server={server}
           names={names}
           focusId={focusId}
           onNavigate={onPlayer}
-          part={killerPart}
+          part={left.Id === event.Killer.Id ? killerPart : undefined}
           totalDamage={totalDamage}
         />
 
         <div className="flex flex-col items-center gap-3 text-center order-first md:order-none">
+          {/* En celular van uno debajo del otro y la flecha no diría nada. */}
+          <KillArrow event={event} flip={left.Id === event.Victim.Id} className={cn('hidden md:flex', style.arrow)} />
           <div>
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Fama</p>
             <p className="text-2xl font-bold text-primary">{formatNumber(fame)}</p>
@@ -271,7 +288,15 @@ function RecapBody({ event, server, focusId, kind, now, open, onPlayer }) {
           </div>
         </div>
 
-        <PaperDoll player={event.Victim} server={server} names={names} focusId={focusId} onNavigate={onPlayer} />
+        <PaperDoll
+          player={right}
+          server={server}
+          names={names}
+          focusId={focusId}
+          onNavigate={onPlayer}
+          part={right.Id === event.Killer.Id ? killerPart : undefined}
+          totalDamage={totalDamage}
+        />
       </div>
 
       {inventory.length > 0 && (

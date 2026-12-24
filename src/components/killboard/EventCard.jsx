@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { PlayerLink } from './QuickProfile';
-import { ArrowRight, Maximize2, Users } from 'lucide-react';
+import { Maximize2, Users } from 'lucide-react';
 import { areaLabel, formatDateTime, formatFame, formatNumber, timeAgo } from '@/lib/killboard';
 import { cn } from '@/lib/utils';
 import { CaptionedSlot, EQUIP_ORDER } from './EventItem';
 import { EventRecap, KIND_STYLE } from './EventRecap';
+import { KillArrow, sidesOf } from './KillArrow';
 import { SilverValue } from './SilverValue';
 import { equipmentItems } from '@/lib/prices';
 
@@ -43,6 +44,7 @@ export function EventCard({ event, server, focusId, rivalId, now }) {
   // En una muerte, quién dio el golpe final no siempre es el rival buscado: se marca en el centro.
   const label = kind === 'death' && rivalId && event.Killer.Id !== rivalId ? 'Muerte · asistió' : style.label;
   const area = areaLabel(event.KillArea);
+  const [left, right] = sidesOf(event, focusId);
 
   return (
     <div className={cn('group rounded-xl border bg-card transition-all hover:-translate-y-0.5 hover:shadow-lg', style.card)}>
@@ -52,7 +54,7 @@ export function EventCard({ event, server, focusId, rivalId, now }) {
         title="Ver recap completo"
         className="w-full text-left grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4 p-3"
       >
-        <PlayerSide player={event.Killer} server={server} highlight={event.Killer.Id === focusId} />
+        <PlayerSide player={left} server={server} highlight={left.Id === focusId} />
 
         <div className="flex flex-col items-center gap-0.5 px-1 text-center">
           <span
@@ -65,10 +67,7 @@ export function EventCard({ event, server, focusId, rivalId, now }) {
             {label}
           </span>
           {/* Del asesino a la víctima, con el color de lo que fue para el jugador que se está viendo. */}
-          <span className={cn('flex w-16 items-center sm:w-28', style.arrow)} title={`${event.Killer.Name} mató a ${event.Victim.Name}`}>
-            <span className="h-0.5 flex-1 rounded-full bg-gradient-to-r from-transparent to-current" />
-            <ArrowRight className="-ml-2 h-6 w-6 shrink-0" strokeWidth={2.5} />
-          </span>
+          <KillArrow event={event} flip={left.Id === event.Victim.Id} className={style.arrow} />
           <span className="text-sm font-bold text-primary" title="Fama">{formatFame(event.TotalVictimKillFame)}</span>
           <SilverValue server={server} items={equipmentItems(event.Victim.Equipment)} label="equipo" className="text-[11px]" />
           {event.Victim.Inventory?.some((it) => it?.Type) && (
@@ -97,7 +96,7 @@ export function EventCard({ event, server, focusId, rivalId, now }) {
           <Maximize2 className="h-3.5 w-3.5 text-muted-foreground transition-colors group-hover:text-primary" />
         </div>
 
-        <PlayerSide player={event.Victim} server={server} align="right" highlight={event.Victim.Id === focusId} />
+        <PlayerSide player={right} server={server} align="right" />
       </button>
 
       <EventRecap
