@@ -23,6 +23,7 @@ const MAX_SIGHTINGS = 20;
 const MAX_DEATHS = 4000;
 const FALLEN_WINDOW = 60 * 60e3; // como mínimo; con más historial, los caídos cubren lo mismo que los dúos
 const FRESH_MS = 90 * 1000;
+const NEW_MS = 3 * 60e3; // cuánto queda iluminado un dúo recién aparecido
 
 const FILTER_KEY = 'albion-radar-filters-v2';
 const AUTOSAVE_KEY = 'albion-radar-autosave';
@@ -37,6 +38,7 @@ export const DEFAULT_FILTERS = {
   deathPreset: 'tagged',
   deathGear: 9,
   soundDuo: false,
+  soundKind: 'healer', // qué dúos nuevos suenan y se iluminan: 'all', 'healer' u 'oneshot'
   soundDeath: false,
 };
 const loadFilters = () => {
@@ -81,7 +83,7 @@ function viewDuo(d, hideLowFame) {
     if (m.AverageItemPower > 0) return m;
     return d.sightings.flatMap((s) => s.members).find((x) => x.Id === m.Id && x.AverageItemPower > 0) ?? m;
   });
-  return { ...ok[0], members, kills: ok.length };
+  return { ...ok[0], members, kills: ok.length, eventIds: ok.map((s) => s.event.EventId) };
 }
 
 // source: 'collector' (Supabase) o 'direct' (la API de Albion desde este navegador).
@@ -350,7 +352,13 @@ export function RadarProvider({ children }) {
       views
         .filter((d) => matchesFilters(d, filters, names))
         .sort((a, b) => b.time - a.time)
-        .map((d) => ({ ...d, deaths: d.members.map((m) => lastDeath.get(m.Id)).filter((x) => x && x.time > d.time) })),
+        .map((d) => {
+          const deaths = d.members.map((m) => lastDeath.get(m.Id)).filter((x) => x && x.time > d.time);
+          // Nuevo = todas sus kills llegaron en vivo, ninguna estaba ya en la carga inicial.
+          const arrivals = d.eventIds.map((id) => live.current.get(id));
+          const isNew = !deaths.length && arrivals.every(Boolean) && (filters.soundKind === 'all' || d.tags.includes(filters.soundKind));
+          return { ...d, deaths, newAt: isNew ? Math.min(...arrivals) : null };
+        }),
     [views, filters, names, lastDeath],
   );
   // Cada pestaña cuenta lo que mostraría con el resto de filtros aplicados.
@@ -371,14 +379,16 @@ export function RadarProvider({ children }) {
   // Avisos con sonido, una vez por evento y solo de lo que llega en vivo.
   useEffect(() => {
     const ring = (kind, on, ids) => {
-      const news = ids.filter((id) => live.current.has(id) && !beeped.current.has(`${kind}${id}`));
+      const news = ids.filter((id) => !beeped.current.has(`${kind}${id}`));
       news.forEach((id) => beeped.current.add(`${kind}${id}`));
       if (on && news.length) beep(kind);
     };
-    // Solo cuenta como nuevo la primera kill vista del dúo, no cada kill que hace.
-    ring('duo', filters.soundDuo, list.filter((d) => d.kills === 1).map((d) => d.event.EventId));
-    ring('death', filters.soundDeath, fallen.flatMap((g) => [...g.fallen.values()].map((d) => d.event.EventId)));
+    // Una vez por dúo, no por cada kill que hace.
+    ring('duo', filters.soundDuo, list.filter((d) => d.newAt).map((d) => d.key));
+    ring('death', filters.soundDeath, fallen.flatMap((g) => [...g.fallen.values()].map((d) => d.event.EventId)).filter((id) => live.current.has(id)));
   }, [list, fallen, filters.soundDuo, filters.soundDeath]);
+
+  const isNewDuo = useCallback((duo) => !!duo.newAt && now - duo.newAt < NEW_MS, [now]);
 
   const isTracked = useCallback((srv, id) => tracked.has(`${srv}/${id}`), [tracked]);
   const trackPlayers = useCallback(
@@ -408,7 +418,7 @@ export function RadarProvider({ children }) {
 
   const value = {
     start, server, setServer, filters, patchFilters, autoSave, setAutoSave, paused, setPaused, names, stats, savedCount, now,
-    list, counts, fallen, isFresh, isTracked, trackPlayers, saveDuo,
+    list, counts, fallen, isFresh, isNewDuo, isTracked, trackPlayers, saveDuo,
   };
   return <RadarContext.Provider value={value}>{children}</RadarContext.Provider>;
 }

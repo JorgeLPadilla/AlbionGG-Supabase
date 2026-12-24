@@ -35,6 +35,17 @@ const DEATH_PRESETS = [
   { id: 'all', label: 'Todos los dúos' },
 ];
 const SHORT_PRESETS = PRESETS.map((p) => ({ ...p, label: { all: 'Todos', healer: 'Healer', oneshot: 'Oneshot' }[p.id] }));
+// Brillo de los dúos recién aparecidos, para encontrarlos de un vistazo.
+const GLOW = {
+  healer: 'radar-new border-emerald-400 bg-emerald-500/15 [--glow:#34d399]',
+  oneshot: 'radar-new border-orange-400 bg-orange-500/15 [--glow:#fb923c]',
+  other: 'radar-new border-primary bg-primary/15 [--glow:var(--primary)]',
+};
+const SOUND_KINDS = [
+  { id: 'healer', label: 'Solo DPS + healer' },
+  { id: 'oneshot', label: 'Solo oneshot' },
+  { id: 'all', label: 'Cualquier dúo de la lista' },
+];
 const STRIPE = { healer: 'bg-emerald-400', oneshot: 'bg-orange-400' };
 
 const minutes = (time, now) => Math.max(0, Math.round((now - time) / 60e3));
@@ -89,8 +100,14 @@ export default function RadarPage() {
             className={cn('h-8 w-8', soundOn && 'text-primary')}
             title={soundOn ? 'Silenciar avisos' : 'Avisar con sonido de dúos nuevos y dúos caídos'}
             onClick={() => {
-              patchFilters({ soundDuo: !soundOn, soundDeath: !soundOn });
-              if (!soundOn) beep('duo');
+              // Al volver a activar se respeta lo que estaba elegido antes de silenciar.
+              const [duo, death] = filters.soundLast ?? [true, true];
+              patchFilters(
+                soundOn
+                  ? { soundDuo: false, soundDeath: false, soundLast: [filters.soundDuo, filters.soundDeath] }
+                  : { soundDuo: duo, soundDeath: death },
+              );
+              if (!soundOn) beep(duo ? 'duo' : 'death');
             }}
           >
             {soundOn ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
@@ -175,9 +192,15 @@ export default function RadarPage() {
 function DuoRow({ duo, radar, onKill, onDeath, wide }) {
   const { user } = useAuth();
   const quick = useQuickProfile();
-  const { server, names, now, isTracked, isFresh, trackPlayers, saveDuo } = radar;
+  const { server, names, now, isTracked, isFresh, isNewDuo, trackPlayers, saveDuo } = radar;
+  const [seen, setSeen] = useState(false); // al abrir su perfil deja de brillar
   const min = minutes(duo.time, now);
   const fresh = isFresh(duo.event.EventId);
+  const glow = !seen && isNewDuo(duo);
+  const openProfile = () => {
+    setSeen(true);
+    quick.open(server, duo.members);
+  };
   const tracked = duo.members.every((m) => isTracked(server, m.Id));
   const dead = duo.deaths.length > 0;
   const [showKillers, setShowKillers] = useState(false);
@@ -193,11 +216,11 @@ function DuoRow({ duo, radar, onKill, onDeath, wide }) {
       role="button"
       tabIndex={0}
       title="Ver el perfil rápido de los dos"
-      onClick={() => quick.open(server, duo.members)}
-      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && quick.open(server, duo.members)}
+      onClick={openProfile}
+      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && openProfile()}
       className={cn(
         'flex cursor-pointer items-stretch gap-2 overflow-hidden rounded-lg border bg-card pr-1 transition-colors hover:border-primary/60 hover:bg-accent/40',
-        selected ? 'border-primary' : fresh ? 'border-emerald-400/70' : 'border-border',
+        selected ? 'border-primary' : glow ? (GLOW[duo.tags[0]] ?? GLOW.other) : fresh ? 'border-emerald-400/70' : 'border-border',
       )}
     >
       <span className={cn('w-1 shrink-0', STRIPE[duo.tags[0]] ?? 'bg-border')} />
@@ -210,6 +233,7 @@ function DuoRow({ duo, radar, onKill, onDeath, wide }) {
           <Swords className="mr-0.5 inline h-2.5 w-2.5" />
           {duo.kills}
         </span>
+        {glow && <span className="mt-0.5 rounded bg-foreground px-1 text-[10px] font-bold text-background">NUEVO</span>}
       </div>
 
       <div className="min-w-0 flex-1 py-1.5">
@@ -575,6 +599,11 @@ function FiltersMenu({ radar }) {
 
           <p className="border-t border-border pt-3 text-xs font-semibold uppercase tracking-wide text-primary">Sonido</p>
           {check('soundDuo', 'Cuando aparezca un dúo nuevo')}
+          <Field label="Qué dúos nuevos avisar e iluminar">
+            <select className={select} value={f.soundKind} onChange={(e) => set({ soundKind: e.target.value })}>
+              {SOUND_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+            </select>
+          </Field>
           {check('soundDeath', 'Cuando caiga un dúo')}
 
           <Button variant="ghost" size="sm" onClick={() => set(DEFAULT_FILTERS)}>

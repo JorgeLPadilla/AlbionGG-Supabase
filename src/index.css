@@ -166,3 +166,15 @@ select option {
 .role-edit-row:focus-within {
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--role) 50%, transparent);
 }
+
+/* Radar: dúo recién aparecido. Late unos segundos y luego queda iluminado. */
+.radar-new {
+  box-shadow: 0 0 14px -2px var(--glow), inset 0 0 0 1px var(--glow);
+  animation: radar-pulse 1.2s ease-in-out 12;
+}
+@keyframes radar-pulse {
+  50% { box-shadow: 0 0 30px 4px var(--glow), inset 0 0 0 2px var(--glow); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .radar-new { animation: none; }
+}
