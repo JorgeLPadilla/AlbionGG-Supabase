@@ -1,0 +1,4 @@
+project_id = "albiongg"
+
+[functions.collect-kills]
+verify_jwt = false

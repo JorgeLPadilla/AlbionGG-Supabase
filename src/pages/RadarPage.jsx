@@ -16,13 +16,17 @@ import { cn } from '@/lib/utils';
 
 const GEAR = ['MainHand', 'OffHand', 'Head', 'Armor', 'Shoes', 'Cape', 'Mount'];
 const EXTRA_GEAR = ['Bag', 'Food', 'Potion']; // solo en 1 columna, donde sobra ancho
+const ROWS = 100; // con 8 horas de historial puede haber cientos de dúos
 const LAYOUT_KEY = 'albion-radar-layout';
 const AGES = [
   { value: 10, label: '10 minutos' },
   { value: 20, label: '20 minutos' },
   { value: 30, label: '30 minutos' },
   { value: 60, label: '1 hora' },
-  { value: 0, label: 'Todo lo visto' },
+  { value: 120, label: '2 horas' },
+  { value: 240, label: '4 horas' },
+  { value: 480, label: '8 horas' },
+  { value: 0, label: 'Todo (24 horas)' },
 ];
 const DEATH_PRESETS = [
   { id: 'tagged', label: 'DPS + healer y oneshot' },
@@ -43,6 +47,8 @@ export default function RadarPage() {
   const [single, setSingle] = useState(() => localStorage.getItem(LAYOUT_KEY) === 'single');
   const [recap, setRecap] = useState(null);
   useEffect(() => localStorage.setItem(LAYOUT_KEY, single ? 'single' : 'extended'), [single]);
+  const [limit, setLimit] = useState(ROWS);
+  const period = filters.maxAge > 60 ? `últimas ${filters.maxAge / 60} horas` : filters.maxAge ? 'última hora' : 'últimas 24 horas';
   const quick = useQuickProfile();
   const soundOn = filters.soundDuo || filters.soundDeath;
 
@@ -60,7 +66,7 @@ export default function RadarPage() {
           ) : (
             <span
               className="flex items-center gap-1.5"
-              title={`${formatNumber(stats.events)} kills revisadas. "Retraso" es la antigüedad de la kill más nueva que publicó la API de Albion.`}
+              title={`${stats.source === 'collector' ? `${formatNumber(stats.events)} kills del historial compartido.` : `${formatNumber(stats.events)} kills leídas desde este navegador (el recolector no está activo).`} "Retraso" es la antigüedad de la kill más nueva que publicó la API de Albion.`}
             >
               <span className={cn('h-2 w-2 rounded-full', paused ? 'bg-muted-foreground' : 'bg-emerald-400 animate-pulse')} />
               {paused ? 'En pausa' : stats.lastPoll ? timeAgo(stats.lastPoll, now) : 'Cargando…'}
@@ -112,10 +118,15 @@ export default function RadarPage() {
             </p>
           ) : (
             <div className={cn('grid gap-1.5', !single && '[grid-template-columns:repeat(auto-fill,minmax(min(100%,max(600px,40%)),1fr))]')}>
-              {list.map((d) => (
+              {list.slice(0, limit).map((d) => (
                 <DuoRow key={d.key} duo={d} radar={radar} wide={single} onDeath={(event) => setRecap({ event, kind: 'death', focus: event.Victim.Id })} onKill={() => setRecap({ event: d.event, kind: 'kill', focus: d.event.Killer.Id })} />
               ))}
             </div>
+          )}
+          {list.length > limit && (
+            <Button variant="outline" size="sm" className="mx-auto mt-2 flex" onClick={() => setLimit(limit + ROWS)}>
+              Mostrar más ({list.length - limit})
+            </Button>
           )}
         </section>
 
@@ -128,11 +139,11 @@ export default function RadarPage() {
         >
           <h2
             className="hidden items-center gap-1.5 border-b border-border px-3 py-2 text-sm font-semibold lg:flex"
-            title="Dúos que murieron en la última hora. Tus rastreados salen siempre; los demás, según los filtros."
+            title="Dúos que murieron hace poco. Tus rastreados salen siempre; los demás, según los filtros."
           >
             <Skull className="h-4 w-4 text-red-400" />
             Dúos caídos ({fallen.length})
-            <span className="ml-auto text-[11px] font-normal text-muted-foreground">última hora</span>
+            <span className="ml-auto text-[11px] font-normal text-muted-foreground">{period}</span>
           </h2>
           <div className="flex-1 space-y-1.5 overflow-y-auto p-2">
             {fallen.length === 0 && (

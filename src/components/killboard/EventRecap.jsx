@@ -4,6 +4,7 @@ import { Coins, Handshake, Skull, Swords, Users } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { itemsByIds } from '@/lib/catalog';
 import { areaLabel, formatDateTime, formatNumber, timeAgo } from '@/lib/killboard';
+import { fetchRadarInventory } from '@/lib/radarFeed';
 import { cn } from '@/lib/utils';
 import { EQUIP_ORDER, GearSlot, EventItem } from './EventItem';
 import { SilverValue } from './SilverValue';
@@ -123,7 +124,18 @@ function ParticipantRow({ p, server, names, totalDamage, focusId, onNavigate }) 
 // Recap grande de una kill: equipo completo de asesino y víctima, inventario y participantes.
 export function EventRecap({ event, server, focusId, kind, now, open, onOpenChange }) {
   const [names, setNames] = useState(null);
+  const [bag, setBag] = useState(null);
   const style = KIND_STYLE[kind];
+
+  // Las kills del recolector vienen sin inventario: se pide al abrir el recap.
+  useEffect(() => {
+    if (!open || bag || !event.hasInventory) return;
+    let alive = true;
+    fetchRadarInventory(server, event.EventId).then((items) => alive && setBag(items)).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [open, bag, event, server]);
 
   useEffect(() => {
     if (!open || names) return;
@@ -135,7 +147,7 @@ export function EventRecap({ event, server, focusId, kind, now, open, onOpenChan
   // El asesino ya sale arriba con su equipo completo: en la lista solo van los demás.
   const killerPart = participants.find((p) => p.Id === event.Killer.Id);
   const others = participants.filter((p) => p.Id !== event.Killer.Id);
-  const inventory = (event.Victim.Inventory ?? []).filter(Boolean);
+  const inventory = (event.Victim.Inventory ?? bag ?? []).filter(Boolean);
   const count = event.numberOfParticipants || participants.length || 1;
   const fame = event.TotalVictimKillFame ?? 0;
   const area = areaLabel(event.KillArea);

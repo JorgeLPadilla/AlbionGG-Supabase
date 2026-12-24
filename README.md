@@ -55,10 +55,27 @@ Abre http://localhost:5174.
 ### Killboard en producción
 
 La API del killboard de Albion (`gameinfo.albiononline.com`) no permite llamadas desde el navegador.
-En desarrollo, Vite hace de proxy (`/albion-api/<servidor>`, ver `vite.config.js`). Al publicar la
-app necesitas un proxy equivalente y poner su dirección en `VITE_ALBION_API_BASE`: debe responder
-`<base>/americas/...`, `<base>/europe/...` y `<base>/asia/...` reenviando a `/api/gameinfo/...` de
-`gameinfo.albiononline.com`, `gameinfo-ams.albiononline.com` y `gameinfo-sgp.albiononline.com`.
+En desarrollo, Vite hace de proxy (`/albion-api/<servidor>`, ver `vite.config.js`). En Vercel lo hace
+`api/albion.js` (ver `vercel.json`), que además guarda cada respuesta unos segundos para que varios
+usuarios no repitan la misma consulta. En otro hosting hace falta un proxy equivalente: pon su dirección en
+`VITE_ALBION_API_BASE`.
+
+## Recolector del radar
+
+Una función de Supabase lee las kills de América cada minuto y guarda 24 horas de dúos y caídos. El radar
+pide esa lista ya hecha en vez de leer la API de Albion desde cada navegador. Si el recolector no está
+instalado o lleva más de 5 minutos sin leer, el radar vuelve solo a leer la API directamente.
+
+1. Pega `supabase/migrations/20261223000000_radar_collector.sql` en el SQL Editor y dale a **Run**.
+2. En **Edge Functions** crea una función llamada `collect-kills` con el contenido de
+   `supabase/functions/collect-kills/index.ts` y apaga **Verify JWT**.
+3. Para revisarlo: `select * from radar_state;` debe tener `finished_at` de hace menos de 2 minutos.
+
+## Publicar en Vercel
+
+Importa el repositorio y agrega solo `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` como variables.
+**No agregues `SUPABASE_SECRET_KEY`.** Después, en Supabase → Authentication → URL Configuration, pon la
+dirección de Vercel como Site URL y en Redirect URLs.
 
 ## Cómo funciona
 

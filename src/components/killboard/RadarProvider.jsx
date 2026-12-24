@@ -13,14 +13,15 @@ import {
   matchesFilters,
   saveScouted,
 } from '@/lib/radar';
+import { HISTORY_HOURS, fetchRadarFeed } from '@/lib/radarFeed';
 
 const POLL_MS = 30 * 1000;
 const BACKFILL_PAGES = 12; // ~600 kills; pedir más hace que la API frene (429)
 const CATCHUP_PAGES = 6;
-const MAX_DUOS = 300;
+const MAX_DUOS = 1500;
 const MAX_SIGHTINGS = 20;
-const MAX_DEATHS = 1500;
-const FALLEN_WINDOW = 60 * 60e3;
+const MAX_DEATHS = 4000;
+const FALLEN_WINDOW = 60 * 60e3; // como mínimo; con más historial, los caídos cubren lo mismo que los dúos
 const FRESH_MS = 90 * 1000;
 
 const FILTER_KEY = 'albion-radar-filters-v2';
@@ -31,7 +32,7 @@ export const DEFAULT_FILTERS = {
   weapon2: '',
   minIp: 1300, // en Hellgate 2v2 el IP sale rebajado: así se quedan fuera
   minGear: 0,
-  maxAge: 30, // minutos desde su última kill; 0 = todos
+  maxAge: 30, // minutos desde su última kill; 0 = todo lo guardado
   hideLowFame: true,
   deathPreset: 'tagged',
   deathGear: 9,
@@ -68,6 +69,9 @@ export function beep(kind) {
   }
 }
 
+// Cuánto historial hace falta según el filtro de tiempo.
+const windowMs = (maxAge) => Math.max(FALLEN_WINDOW, (maxAge || HISTORY_HOURS * 60) * 60e3);
+
 // Vista del dúo según el filtro de fama: su última kill válida y cuántas lleva.
 function viewDuo(d, hideLowFame) {
   const ok = hideLowFame ? d.sightings.filter((s) => s.fameOk) : d.sightings;
@@ -79,6 +83,9 @@ function viewDuo(d, hideLowFame) {
   });
   return { ...ok[0], members, kills: ok.length };
 }
+
+// source: 'collector' (Supabase) o 'direct' (la API de Albion desde este navegador).
+const EMPTY_STATS = { events: 0, lastPoll: null, newest: null, error: '', source: null };
 
 const RadarContext = createContext(null);
 
@@ -101,7 +108,7 @@ export function RadarProvider({ children }) {
   const [duos, setDuos] = useState(() => new Map());
   const [deaths, setDeaths] = useState([]);
   const [partners, setPartners] = useState(() => new Map()); // id -> { mate, time }
-  const [stats, setStats] = useState({ events: 0, lastPoll: null, newest: null, error: '' });
+  const [stats, setStats] = useState(EMPTY_STATS);
   const [names, setNames] = useState({});
   const [tracked, setTracked] = useState(() => new Set());
   const [savedCount, setSavedCount] = useState(0);
@@ -112,6 +119,7 @@ export function RadarProvider({ children }) {
   const beeped = useRef(new Set());
   const run = useRef(0); // cambia con el servidor, para descartar respuestas viejas
   const busy = useRef(false);
+  const loaded = useRef(null); // lo ya pedido al recolector: { from, minIp, seq }
   const opts = useRef({});
   opts.current = { filters, autoSave: autoSave && !!user, names, server };
 
@@ -179,6 +187,18 @@ export function RadarProvider({ children }) {
         return next;
       });
     }
+    // El recolector ya sabe con quién jugaba la víctima, aunque esa kill no se haya descargado aquí.
+    const mates = fresh.filter((e) => e.VictimMate);
+    if (mates.length) {
+      setPartners((prev) => {
+        const next = new Map(prev);
+        for (const e of mates) {
+          const time = new Date(e.VictimMate.seenAt).getTime();
+          if (!(next.get(e.Victim.Id)?.time > time)) next.set(e.Victim.Id, { mate: e.VictimMate, time });
+        }
+        return next;
+      });
+    }
 
     // Muertes con fama 0 (zonas no letales) o contra grupos grandes (ZvZ) no interesan.
     const fell = fresh
@@ -186,7 +206,7 @@ export function RadarProvider({ children }) {
       .map((e) => ({ event: e, time: eventTime(e) }));
     if (fell.length) {
       setDeaths((prev) => {
-        const min = Date.now() - 2 * FALLEN_WINDOW;
+        const min = Date.now() - FALLEN_WINDOW - windowMs(opts.current.filters.maxAge);
         return [...prev, ...fell].filter((d) => d.time > min).sort((a, b) => b.time - a.time).slice(0, MAX_DEATHS);
       });
     }
@@ -216,6 +236,28 @@ export function RadarProvider({ children }) {
       const current = () => run.current === id;
       busy.current = true;
       try {
+        // Primero el recolector: se pide todo si falta historial o si el filtro de IP bajó; si no, solo lo nuevo.
+        const { maxAge, minIp } = opts.current.filters;
+        const from = Date.now() - windowMs(maxAge);
+        const ip = Number(minIp) || 0;
+        const prev = loaded.current;
+        const full = !prev || from < prev.from - 60e3 || ip < prev.minIp;
+        const feed = await fetchRadarFeed(srv, { from, minIp: ip, after: full ? 0 : prev.seq }).catch(() => null);
+        if (!current()) return;
+        if (feed) {
+          loaded.current = full ? { from, minIp: ip, seq: feed.seq } : { ...prev, seq: feed.seq };
+          await ingest(feed.events, full);
+          if (current())
+            setStats((s) => ({
+              ...s,
+              source: 'collector',
+              lastPoll: feed.readAt,
+              newest: Math.max(s.newest ?? 0, feed.newest ?? 0) || null,
+              error: s.error.startsWith('No se pudieron') ? s.error : '',
+            }));
+          return;
+        }
+        loaded.current = null; // cuando vuelva el recolector se pide todo otra vez
         if (initial) {
           // Cada página se pinta en cuanto llega, empezando por la más reciente.
           let failed = null;
@@ -245,7 +287,7 @@ export function RadarProvider({ children }) {
           await ingest(events, false);
         }
         if (current())
-          setStats((s) => ({ ...s, lastPoll: Date.now(), error: s.error.startsWith('No se pudieron') ? s.error : '' }));
+          setStats((s) => ({ ...s, source: 'direct', lastPoll: Date.now(), error: s.error.startsWith('No se pudieron') ? s.error : '' }));
       } catch (e) {
         if (current()) setStats((s) => ({ ...s, error: e.message }));
       } finally {
@@ -265,7 +307,8 @@ export function RadarProvider({ children }) {
     setDuos(new Map());
     setDeaths([]);
     setPartners(new Map());
-    setStats({ events: 0, lastPoll: null, newest: null, error: '' });
+    loaded.current = null;
+    setStats(EMPTY_STATS);
     poll(true);
     return () => {
       run.current++;
@@ -278,6 +321,15 @@ export function RadarProvider({ children }) {
     const id = setInterval(() => (paused ? setNow(Date.now()) : poll(false)), POLL_MS);
     return () => clearInterval(id);
   }, [started, paused, poll]);
+
+  // Al pedir más historial o bajar el IP mínimo hay que traer lo que falta, sin esperar al siguiente turno.
+  useEffect(() => {
+    const l = loaded.current;
+    if (!started || !l) return;
+    if (Date.now() - windowMs(filters.maxAge) >= l.from - 60e3 && (Number(filters.minIp) || 0) >= l.minIp) return;
+    const id = setTimeout(() => poll(false), 600);
+    return () => clearTimeout(id);
+  }, [started, filters.maxAge, filters.minIp, poll]);
 
   const isFresh = useCallback((eventId) => now - (live.current.get(eventId) ?? 0) < FRESH_MS, [now]);
 
@@ -312,7 +364,7 @@ export function RadarProvider({ children }) {
     [deaths, partners, tracked, server],
   );
   const fallen = useMemo(
-    () => allFallen.filter((g) => now - g.time < FALLEN_WINDOW && matchesFallen(g, filters)),
+    () => allFallen.filter((g) => now - g.time < windowMs(filters.maxAge) && matchesFallen(g, filters)),
     [allFallen, filters, now],
   );
 

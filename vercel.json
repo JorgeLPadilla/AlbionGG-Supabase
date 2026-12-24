@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "functions": { "api/albion.js": { "maxDuration": 30 } },
+  "rewrites": [
+    { "source": "/albion-api/:path*", "destination": "/api/albion?path=:path*" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
+}
