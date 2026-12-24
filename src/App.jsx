@@ -13,6 +13,7 @@ import CompositionDetailPage from '@/pages/CompositionDetailPage';
 import GuildsPage from '@/pages/GuildsPage';
 import GuildDetailPage from '@/pages/GuildDetailPage';
 import JoinGuildPage from '@/pages/JoinGuildPage';
+import { RadarProvider } from '@/components/killboard/RadarProvider';
 import { MistsLayout } from '@/components/layout/MistsLayout';
 import KillboardPage from '@/pages/KillboardPage';
 import TrackedPlayersPage from '@/pages/TrackedPlayersPage';
@@ -58,6 +59,8 @@ export default function App() {
       <AuthProvider>
         <StarField />
         <Toaster theme="dark" position="top-right" richColors />
+        {/* Por encima de las rutas: el radar conserva lo cargado al pasar por cualquier otra sección. */}
+        <RadarProvider>
         <Routes>
           <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
           <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
@@ -73,7 +76,7 @@ export default function App() {
             <Route path="/gremios" element={<RequireUser><GuildsPage /></RequireUser>} />
             <Route path="/gremios/:id" element={<RequireUser><GuildDetailPage /></RequireUser>} />
             <Route path="/unirse/:code" element={<RequireUser><JoinGuildPage /></RequireUser>} />
-            {/* Módulo Duo Mists: comparte el radar en marcha y el panel de perfil rápido. */}
+            {/* Módulo Duo Mists: comparte la barra y el panel de perfil rápido. */}
             <Route element={<MistsLayout />}>
               <Route path="/killboard" element={<KillboardPage />} />
               <Route path="/killboard/rastreados" element={<RequireUser><TrackedPlayersPage /></RequireUser>} />
@@ -88,6 +91,7 @@ export default function App() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </RadarProvider>
       </AuthProvider>
     </ThemeProvider>
   );

@@ -14,6 +14,7 @@ import {
   saveScouted,
 } from '@/lib/radar';
 import { HISTORY_HOURS, fetchRadarFeed } from '@/lib/radarFeed';
+import { loadRadarCache, saveRadarCache } from '@/lib/radarCache';
 
 const POLL_MS = 30 * 1000;
 const BACKFILL_PAGES = 12; // ~600 kills; pedir más hace que la API frene (429)
@@ -22,8 +23,9 @@ const MAX_DUOS = 1500;
 const MAX_SIGHTINGS = 20;
 const MAX_DEATHS = 4000;
 const FALLEN_WINDOW = 60 * 60e3; // como mínimo; con más historial, los caídos cubren lo mismo que los dúos
-const FRESH_MS = 90 * 1000;
-const NEW_MS = 3 * 60e3; // cuánto queda iluminado un dúo recién aparecido
+const NEW_MS = 30 * 1000; // cuánto queda iluminado lo recién llegado
+const CACHE_MS = 60 * 1000; // cada cuánto se guarda la copia local
+const CATCHUP_MS = 4 * 60e3; // con una copia más nueva que esto basta pedir lo que falta
 
 const FILTER_KEY = 'albion-radar-filters-v2';
 const AUTOSAVE_KEY = 'albion-radar-autosave';
@@ -91,7 +93,7 @@ const EMPTY_STATS = { events: 0, lastPoll: null, newest: null, error: '', source
 
 const RadarContext = createContext(null);
 
-// Datos del radar. Empieza a escuchar la primera vez que se abre su página y sigue mientras estés en el módulo.
+// Datos del radar. Empieza a escuchar la primera vez que se abre su página y sigue aunque pases a otra sección de la app.
 export function useRadar() {
   const ctx = useContext(RadarContext);
   const { start } = ctx;
@@ -121,7 +123,8 @@ export function RadarProvider({ children }) {
   const beeped = useRef(new Set());
   const run = useRef(0); // cambia con el servidor, para descartar respuestas viejas
   const busy = useRef(false);
-  const loaded = useRef(null); // lo ya pedido al recolector: { from, minIp, seq }
+  const loaded = useRef(null); // lo ya pedido al recolector: { from, minIp, seq, at }
+  const savedAt = useRef(0);
   const opts = useRef({});
   opts.current = { filters, autoSave: autoSave && !!user, names, server };
 
@@ -160,7 +163,10 @@ export function RadarProvider({ children }) {
     }
     if (!fresh.length) return;
     if (seen.current.size > 20000) seen.current = new Set([...seen.current].slice(-5000));
-    if (!initial) fresh.forEach((e) => live.current.set(e.EventId, Date.now()));
+    if (!initial) {
+      fresh.forEach((e) => live.current.set(e.EventId, Date.now()));
+      setTimeout(() => setNow(Date.now()), NEW_MS + 100); // apaga el brillo a tiempo, sin esperar a la siguiente consulta
+    }
 
     const sightings = fresh.map(duoFromEvent).filter(Boolean);
     if (sightings.length) {
@@ -231,7 +237,8 @@ export function RadarProvider({ children }) {
   }, []);
 
   const poll = useCallback(
-    async (initial) => {
+    // initial: lo que llegue no cuenta como nuevo. catchUp: ya hay una copia reciente, solo falta lo último.
+    async (initial, catchUp = false) => {
       if (busy.current && !initial) return;
       const id = run.current;
       const srv = opts.current.server;
@@ -243,12 +250,12 @@ export function RadarProvider({ children }) {
         const from = Date.now() - windowMs(maxAge);
         const ip = Number(minIp) || 0;
         const prev = loaded.current;
-        const full = !prev || from < prev.from - 60e3 || ip < prev.minIp;
+        const full = !prev || from < prev.from - 60e3 || ip < prev.minIp || prev.at < from; // lo último: hubo una pausa larga y quedaría un hueco
         const feed = await fetchRadarFeed(srv, { from, minIp: ip, after: full ? 0 : prev.seq }).catch(() => null);
         if (!current()) return;
         if (feed) {
-          loaded.current = full ? { from, minIp: ip, seq: feed.seq } : { ...prev, seq: feed.seq };
-          await ingest(feed.events, full);
+          loaded.current = { ...(full ? { from, minIp: ip } : prev), seq: feed.seq, at: Date.now() };
+          await ingest(feed.events, full || initial);
           if (current())
             setStats((s) => ({
               ...s,
@@ -260,7 +267,7 @@ export function RadarProvider({ children }) {
           return;
         }
         loaded.current = null; // cuando vuelva el recolector se pide todo otra vez
-        if (initial) {
+        if (initial && !catchUp) {
           // Cada página se pinta en cuanto llega, empezando por la más reciente.
           let failed = null;
           let ok = 0;
@@ -286,7 +293,7 @@ export function RadarProvider({ children }) {
             events = events.concat(more);
           }
           if (!current()) return;
-          await ingest(events, false);
+          await ingest(events, initial);
         }
         if (current())
           setStats((s) => ({ ...s, source: 'direct', lastPoll: Date.now(), error: s.error.startsWith('No se pudieron') ? s.error : '' }));
@@ -300,7 +307,7 @@ export function RadarProvider({ children }) {
     [ingest],
   );
 
-  // Al empezar y al cambiar de servidor se parte de cero.
+  // Al empezar y al cambiar de servidor se parte de la copia local, si hay, y luego se pide lo que falta.
   useEffect(() => {
     if (!started) return;
     run.current++;
@@ -311,11 +318,45 @@ export function RadarProvider({ children }) {
     setPartners(new Map());
     loaded.current = null;
     setStats(EMPTY_STATS);
-    poll(true);
+    savedAt.current = Date.now();
+    const id = run.current;
+    loadRadarCache(server).then((c) => {
+      if (run.current !== id) return;
+      if (c) {
+        seen.current = c.seen;
+        loaded.current = c.loaded;
+        setDuos(c.duos);
+        setDeaths(c.deaths);
+        setPartners(c.partners);
+        setStats({ ...c.stats, error: '' });
+        setNow(Date.now());
+      }
+      poll(true, !!c && Date.now() - c.stats.lastPoll < CATCHUP_MS);
+    });
     return () => {
       run.current++;
     };
   }, [started, server, poll]);
+
+  // Copia local: la primera en cuanto termina la carga, luego como mucho una por minuto y al salir de la pestaña.
+  const snapshot = useRef(null);
+  snapshot.current = stats.lastPoll && { duos, deaths, partners, stats };
+  const saveCache = useCallback(() => {
+    if (!snapshot.current) return;
+    savedAt.current = Date.now();
+    saveRadarCache(opts.current.server, { ...snapshot.current, seen: seen.current, loaded: loaded.current });
+  }, []);
+  const hadPoll = useRef(false);
+  useEffect(() => {
+    const first = !!stats.lastPoll && !hadPoll.current;
+    hadPoll.current = !!stats.lastPoll;
+    if (first || Date.now() - savedAt.current > CACHE_MS) saveCache();
+  }, [stats, saveCache]);
+  useEffect(() => {
+    const onHide = () => document.hidden && saveCache();
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, [saveCache]);
 
   // Sigue aunque la pestaña quede tapada por el juego: si no, los avisos con sonido no servirían.
   useEffect(() => {
@@ -333,7 +374,7 @@ export function RadarProvider({ children }) {
     return () => clearTimeout(id);
   }, [started, filters.maxAge, filters.minIp, poll]);
 
-  const isFresh = useCallback((eventId) => now - (live.current.get(eventId) ?? 0) < FRESH_MS, [now]);
+  const isFresh = useCallback((eventId) => now - (live.current.get(eventId) ?? 0) < NEW_MS, [now]);
 
   const views = useMemo(() => {
     const min = filters.maxAge ? now - filters.maxAge * 60e3 : 0;
