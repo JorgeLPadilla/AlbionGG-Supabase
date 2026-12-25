@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bookmark, ChefHat, ChevronDown, Clock, Crosshair, Eye, Globe, Map as MapIcon, LogIn, LogOut, Radar, Shield, Swords, TreePalm, User, Users, UsersRound } from 'lucide-react';
+import { Bookmark, ChefHat, ChevronDown, Clock, Crosshair, Eye, Globe, Map as MapIcon, MapPin, LogIn, LogOut, Radar, Shield, Swords, TreePalm, User, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
@@ -57,6 +57,7 @@ export function AppNavbar() {
       items: [
         ...mine([{ to: '/islas', icon: TreePalm, label: 'Mis Islas' }]),
         { to: '/crafteo', icon: ChefHat, label: 'Crafteo' },
+        { to: '/bonos', icon: MapPin, label: 'Bonos de ciudad' },
         { to: '/avalon', icon: MapIcon, label: 'Ávalon' },
       ],
     },

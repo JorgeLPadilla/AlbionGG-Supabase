@@ -22,6 +22,7 @@ import ScoutedPage from '@/pages/ScoutedPage';
 import IslandsPage from '@/pages/IslandsPage';
 import IslandDetailPage from '@/pages/IslandDetailPage';
 import CraftingPage from '@/pages/CraftingPage';
+import CityBonusesPage from '@/pages/CityBonusesPage';
 import AvalonMapsPage from '@/pages/AvalonMapsPage';
 
 // Página a la que volver después de iniciar sesión (p. ej. un enlace de invitación).
@@ -85,6 +86,7 @@ export default function App() {
               <Route path="/killboard/:server/:playerId" element={<KillboardPage />} />
             </Route>
             <Route path="/crafteo" element={<CraftingPage />} />
+            <Route path="/bonos" element={<CityBonusesPage />} />
             <Route path="/avalon" element={<AvalonMapsPage />} />
             <Route path="/islas" element={<RequireUser><IslandsPage /></RequireUser>} />
             <Route path="/islas/:id" element={<RequireUser><IslandDetailPage /></RequireUser>} />

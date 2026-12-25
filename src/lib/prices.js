@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 // Precios de mercado del Albion Online Data Project (datos de la comunidad, aproximados).
 // La API de Albion no da el valor en plata: se suma el precio de cada ítem.
-const HOSTS = {
+export const HOSTS = {
   americas: 'https://west.albion-online-data.com',
   europe: 'https://europe.albion-online-data.com',
   asia: 'https://east.albion-online-data.com',
