@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { ChevronDown, Repeat2 } from 'lucide-react';
-import { ItemIcon, ItemTooltip } from './ItemIcon';
+import { ItemIcon, ItemTooltip, tooltipAnchor } from './ItemIcon';
 import { SPELL_COLORS } from './spellStyles';
 import { SLOTS, SLOT_LABEL, SLOT_SPELL_KEYS, SPELL_KEY_ORDER, SPELL_KEY_SHORT, spellImage } from '@/lib/albion';
 import { cn } from '@/lib/utils';
@@ -26,9 +26,7 @@ function SpellCircle({ spellId, name, spellKey, size }) {
   const label = SPELL_KEY_SHORT[spellKey] ? `${SPELL_KEY_SHORT[spellKey]}.` : spellKey;
 
   const onEnter = useCallback(() => {
-    if (!ref.current) return;
-    const r = ref.current.getBoundingClientRect();
-    setAnchor({ cx: r.left + r.width / 2, top: r.top, bottom: r.bottom });
+    if (ref.current) setAnchor(tooltipAnchor(ref.current));
   }, []);
 
   return (
@@ -43,7 +41,7 @@ function SpellCircle({ spellId, name, spellKey, size }) {
         )}
         style={{ width: size, height: size }}
       >
-        <ItemTooltip text={name} anchor={anchor} />
+        <ItemTooltip text={name} anchor={anchor} onClose={() => setAnchor(null)} />
         <img src={spellImage(spellId, 64)} alt={name ?? ''} className="w-full h-full object-contain p-1" />
       </div>
       <span className="text-[9px] font-semibold text-muted-foreground/70 leading-none">{label}</span>

@@ -1,5 +1,5 @@
 import { Lock } from 'lucide-react';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { itemImage } from '@/lib/albion';
 import { cn } from '@/lib/utils';
@@ -25,8 +25,28 @@ const TIER_COLOR = {
   8: '#ffffff',
 };
 
-export function ItemTooltip({ text, anchor }) {
+// Dónde pintar el tooltip de un elemento.
+export function tooltipAnchor(el) {
+  const r = el.getBoundingClientRect();
+  return { el, cx: r.left + r.width / 2, top: r.top, bottom: r.bottom };
+}
+
+export function ItemTooltip({ text, anchor, onClose }) {
   const ref = useRef(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  // Si la lista se reordena o la página se desplaza bajo el mouse, el navegador puede no avisar con
+  // onMouseLeave y el tooltip se quedaría abierto: mientras se ve, se comprueba que siga en su sitio.
+  useEffect(() => {
+    if (!anchor) return undefined;
+    const { el } = anchor;
+    const t = setInterval(() => {
+      const moved = Math.abs(el.getBoundingClientRect().top - anchor.top) > 12;
+      if (moved || !el.isConnected || !el.matches(':hover')) close.current();
+    }, 150);
+    return () => clearInterval(t);
+  }, [anchor]);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -81,8 +101,7 @@ export function ItemIcon({
 
   const onEnter = useCallback(() => {
     if (!tooltip || !rootRef.current) return;
-    const r = rootRef.current.getBoundingClientRect();
-    setAnchor({ cx: r.left + r.width / 2, top: r.top, bottom: r.bottom });
+    setAnchor(tooltipAnchor(rootRef.current));
   }, [tooltip]);
 
   return (
@@ -97,7 +116,7 @@ export function ItemIcon({
       className={cn('relative select-none shrink-0', onClick && 'cursor-pointer', className)}
       style={fluid ? { width: '100%', aspectRatio: '1' } : { width: size, height: size }}
     >
-      <ItemTooltip text={tooltip} anchor={anchor} />
+      <ItemTooltip text={tooltip} anchor={anchor} onClose={() => setAnchor(null)} />
 
       <div
         className={cn(

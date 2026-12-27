@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ItemTooltip } from '@/components/builds/ItemIcon';
+import { ItemTooltip, tooltipAnchor } from '@/components/builds/ItemIcon';
 import { eventItemImage, itemTierLabel } from '@/lib/killboard';
 import { itemName, useItemNames } from '@/lib/itemNames';
 import { cn } from '@/lib/utils';
@@ -31,8 +31,7 @@ export function EventItem({ item, size = 44, names, className, ghost = false, sh
     : [name, tier, QUALITY[item.Quality]].filter(Boolean).join(' · ') + (item.Count > 1 ? ` ×${item.Count}` : '');
 
   const show = () => {
-    const r = ref.current?.getBoundingClientRect();
-    if (r) setAnchor({ cx: r.left + r.width / 2, top: r.top, bottom: r.bottom });
+    if (ref.current) setAnchor(tooltipAnchor(ref.current));
   };
 
   return (
@@ -69,7 +68,7 @@ export function EventItem({ item, size = 44, names, className, ghost = false, sh
       {!ghost && item.Count > 1 && (
         <span className={cn("absolute bottom-0 right-0.5 font-bold text-white drop-shadow", size > 50 ? "text-xs" : "text-[10px]")}>{item.Count}</span>
       )}
-      <ItemTooltip text={tip} anchor={anchor} />
+      <ItemTooltip text={tip} anchor={anchor} onClose={() => setAnchor(null)} />
     </div>
   );
 }
