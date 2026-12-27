@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/supabase';
-import { addTracked, eventTime, fetchFeed, fetchTracked, lastServer, rememberServer } from '@/lib/killboard';
+import { addTracked, eventTime, fetchFeed, fetchTracked, lastServer, rememberServer, useMyCharacter } from '@/lib/killboard';
 import {
   EVIDENCE_WINDOW,
   MAX_KILLER_GROUP,
@@ -28,7 +28,8 @@ const MAX_SIGHTINGS = 20;
 const MAX_DEATHS = 4000;
 const MAX_FIGHTS = 12; // peleas con gente que se recuerdan de cada jugador
 const FALLEN_WINDOW = 60 * 60e3; // como mínimo; con más historial, los caídos cubren lo mismo que los dúos
-const NEW_MS = 30 * 1000; // cuánto queda iluminado lo recién llegado
+const NEW_MS = 30 * 1000; // cuánto queda iluminado lo recién llegado, desde que se ve en pantalla
+const PENDING_MS = 5 * 60e3; // cuánto espera un dúo nuevo a que abras su pestaña antes de dejar de ser novedad
 const CACHE_MS = 60 * 1000; // cada cuánto se guarda la copia local
 const CATCHUP_MS = 4 * 60e3; // con una copia más nueva que esto basta pedir lo que falta
 
@@ -137,14 +138,17 @@ export function RadarProvider({ children }) {
   const seen = useRef(new Set());
   const live = useRef(new Map()); // EventId -> cuándo llegó (solo lo que llega después de la carga inicial)
   const beeped = useRef(new Set());
+  const shown = useRef(new Map()); // dúo nuevo -> cuándo se vio en pantalla por primera vez
   const run = useRef(0); // cambia con el servidor, para descartar respuestas viejas
   const busy = useRef(false);
   const loaded = useRef(null); // lo ya pedido al recolector: { from, minIp, seq, at }
   const savedAt = useRef(0);
   const latest = useRef({ duos, crowd });
   latest.current = { duos, crowd };
+  const { character } = useMyCharacter();
+  const myId = character?.server === server ? character.id : null; // tu personaje, si es de este servidor
   const opts = useRef({});
-  opts.current = { filters, autoSave: autoSave && !!user, names, server };
+  opts.current = { filters, autoSave: autoSave && !!user, names, server, myId };
 
   const start = useCallback(() => setStarted(true), []);
   const setServer = useCallback((s) => {
@@ -255,14 +259,14 @@ export function RadarProvider({ children }) {
     const newest = Math.max(...fresh.map(eventTime));
     setStats((s) => ({ ...s, events: s.events + fresh.length, newest: Math.max(s.newest ?? 0, newest) }));
 
-    const { filters: f, autoSave: save, names: n, server: srv } = opts.current;
+    const { filters: f, autoSave: save, names: n, server: srv, myId: me } = opts.current;
     const open = (s) => {
       const known = latest.current.duos.get(s.key)?.sightings ?? [];
       const clean = new Map([...known, ...sightings.filter((x) => x.key === s.key)].filter((x) => validSighting(x, f)).map((x) => [x.event.EventId, x]));
       return assessDuo(s.members, [...clean.values()], latest.current.crowd).openWorld;
     };
     const toSave = save
-      ? sightings.filter((s) => s.tags.length && validSighting(s, f) && matchesFilters(s, f, n) && !(f.hideOpen && open(s))).sort((a, b) => a.time - b.time)
+      ? sightings.filter((s) => s.tags.length && !s.members.some((m) => m.Id === me) && validSighting(s, f) && matchesFilters(s, f, n) && !(f.hideOpen && open(s))).sort((a, b) => a.time - b.time)
       : [];
     if (toSave.length) {
       try {
@@ -358,6 +362,7 @@ export function RadarProvider({ children }) {
     run.current++;
     seen.current = new Set();
     live.current = new Map();
+    shown.current = new Map();
     setDuos(new Map());
     setDeaths([]);
     setPartners(new Map());
@@ -439,20 +444,23 @@ export function RadarProvider({ children }) {
     return m;
   }, [deaths]);
 
-  const list = useMemo(
+  // Todos los que pasan los filtros, sin contar la pestaña: los avisos no dependen de cuál esté abierta.
+  const everyTab = useMemo(
     () =>
       views
-        .filter((d) => matchesFilters(d, filters, names))
+        .filter((d) => matchesFilters(d, { ...filters, preset: 'all' }, names))
         .sort((a, b) => b.time - a.time)
         .map((d) => {
           const deaths = d.members.map((m) => lastDeath.get(m.Id)).filter((x) => x && x.time > d.time);
           // Nuevo = todas sus kills llegaron en vivo, ninguna estaba ya en la carga inicial.
           const arrivals = d.eventIds.map((id) => live.current.get(id));
-          const isNew = !deaths.length && arrivals.every(Boolean) && (filters.soundKind === 'all' || d.tags.includes(filters.soundKind));
-          return { ...d, deaths, newAt: isNew ? Math.min(...arrivals) : null };
+          const mine = !!myId && d.members.some((m) => m.Id === myId); // tu propio dúo no es novedad
+          const isNew = !mine && !deaths.length && arrivals.every(Boolean) && (filters.soundKind === 'all' || d.tags.includes(filters.soundKind));
+          return { ...d, deaths, mine, newAt: isNew ? Math.min(...arrivals) : null };
         }),
-    [views, filters, names, lastDeath],
+    [views, filters, names, lastDeath, myId],
   );
+  const list = useMemo(() => everyTab.filter((d) => matchesFilters(d, filters, names)), [everyTab, filters, names]);
   // Cada pestaña cuenta lo que mostraría con el resto de filtros aplicados.
   const counts = useMemo(() => {
     const n = (preset) => views.filter((d) => matchesFilters(d, { ...filters, preset }, names)).length;
@@ -474,17 +482,46 @@ export function RadarProvider({ children }) {
 
   // Avisos con sonido, una vez por evento y solo de lo que llega en vivo.
   useEffect(() => {
-    const ring = (kind, on, ids) => {
-      const news = ids.filter((id) => !beeped.current.has(`${kind}${id}`));
-      news.forEach((id) => beeped.current.add(`${kind}${id}`));
-      if (on && news.length) beep(kind);
+    // Lo que aparece por cambiar un filtro, pero llegó hace rato, no suena.
+    const ring = (kind, on, items) => {
+      const news = items.filter(([id]) => !beeped.current.has(`${kind}${id}`));
+      news.forEach(([id]) => beeped.current.add(`${kind}${id}`));
+      if (on && news.some(([, at]) => Date.now() - at < NEW_MS)) beep(kind);
     };
     // Una vez por dúo, no por cada kill que hace.
-    ring('duo', filters.soundDuo, list.filter((d) => d.newAt).map((d) => d.key));
-    ring('death', filters.soundDeath, fallen.flatMap((g) => [...g.fallen.values()].map((d) => d.event.EventId)).filter((id) => live.current.has(id)));
-  }, [list, fallen, filters.soundDuo, filters.soundDeath]);
+    ring('duo', filters.soundDuo, everyTab.filter((d) => d.newAt).map((d) => [d.key, d.newAt]));
+    const deathIds = fallen.flatMap((g) => [...g.fallen.values()].map((d) => d.event.EventId));
+    ring('death', filters.soundDeath, deathIds.filter((id) => live.current.has(id)).map((id) => [id, live.current.get(id)]));
+  }, [everyTab, fallen, filters.soundDuo, filters.soundDeath]);
 
-  const isNewDuo = useCallback((duo) => !!duo.newAt && now - duo.newAt < NEW_MS, [now]);
+  // Brilla NEW_MS desde que se ve en pantalla. Si llegó con otra pestaña u otra sección abierta, espera a que vuelvas.
+  const isNewDuo = useCallback(
+    (duo) => {
+      if (!duo.newAt) return false;
+      const at = shown.current.get(duo.key);
+      return at != null ? now - at < NEW_MS : now - duo.newAt < PENDING_MS;
+    },
+    [now],
+  );
+  const markShown = useCallback((duos) => {
+    const news = duos.filter((d) => d.newAt && !shown.current.has(d.key));
+    if (!news.length) return;
+    news.forEach((d) => shown.current.set(d.key, Date.now()));
+    setNow(Date.now());
+    setTimeout(() => setNow(Date.now()), NEW_MS + 100);
+  }, []);
+  // Al abrir su perfil deja de brillar.
+  const dismissNew = useCallback((duo) => {
+    if (!duo.newAt) return;
+    shown.current.set(duo.key, 0);
+    setNow(Date.now());
+  }, []);
+  // Nuevos que esperan en cada pestaña.
+  const waiting = { healer: 0, oneshot: 0, all: 0 };
+  for (const d of everyTab) {
+    if (!isNewDuo(d) || shown.current.has(d.key)) continue;
+    for (const tag of d.tags.length ? d.tags : ['all']) if (tag in waiting) waiting[tag]++;
+  }
 
   const isTracked = useCallback((srv, id) => tracked.has(`${srv}/${id}`), [tracked]);
   const trackPlayers = useCallback(
@@ -513,8 +550,8 @@ export function RadarProvider({ children }) {
   );
 
   const value = {
-    start, server, setServer, filters, patchFilters, autoSave, setAutoSave, paused, setPaused, names, stats, savedCount, now,
-    list, counts, openCount, fallen, isFresh, isNewDuo, isTracked, trackPlayers, saveDuo,
+    start, server, setServer, filters, patchFilters, autoSave, setAutoSave, paused, setPaused, names, stats, savedCount, now, myId,
+    list, counts, openCount, fallen, isFresh, isNewDuo, markShown, dismissNew, waiting, isTracked, trackPlayers, saveDuo,
   };
   return <RadarContext.Provider value={value}>{children}</RadarContext.Provider>;
 }

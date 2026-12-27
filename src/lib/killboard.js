@@ -331,6 +331,13 @@ export function useMyCharacter() {
     load();
   }, [load]);
 
+  // Si se cambia en una pantalla, las demás (como el radar, que sigue abierto) se enteran al momento.
+  useEffect(() => {
+    const sync = (e) => setState({ loading: false, character: e.detail });
+    window.addEventListener('character-changed', sync);
+    return () => window.removeEventListener('character-changed', sync);
+  }, []);
+
   const setCharacter = useCallback(
     async (c) => {
       const { error } = await supabase
@@ -342,7 +349,7 @@ export function useMyCharacter() {
         })
         .eq('id', user.id);
       if (error) throw error;
-      setState({ loading: false, character: c });
+      window.dispatchEvent(new CustomEvent('character-changed', { detail: c ?? null }));
     },
     [user],
   );

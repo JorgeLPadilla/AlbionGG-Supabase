@@ -23,7 +23,8 @@ export function TagBadges({ tags }) {
 }
 
 // Botones de pestaña como los del killboard.
-export function Segmented({ options, value, onChange, counts }) {
+// `news`: cuántos nuevos sin ver hay en cada opción.
+export function Segmented({ options, value, onChange, counts, news }) {
   return (
     <div className="flex flex-wrap gap-1 rounded-lg border border-border p-1 bg-card">
       {options.map((o) => (
@@ -38,6 +39,11 @@ export function Segmented({ options, value, onChange, counts }) {
         >
           {o.label}
           {counts?.[o.id] != null && ` (${counts[o.id]})`}
+          {news?.[o.id] > 0 && value !== o.id && (
+            <span className="ml-1.5 animate-pulse rounded bg-emerald-400 px-1.5 text-[11px] font-bold text-black">
+              {news[o.id]} {news[o.id] === 1 ? 'nuevo' : 'nuevos'}
+            </span>
+          )}
         </button>
       ))}
     </div>

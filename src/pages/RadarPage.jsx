@@ -53,7 +53,7 @@ const gearLabel = (v) => GEAR_LEVELS.find((g) => g.value === v)?.label.split(' '
 
 export default function RadarPage() {
   const radar = useRadar();
-  const { filters, patchFilters, stats, now, list, counts, fallen, paused, setPaused, server } = radar;
+  const { filters, patchFilters, stats, now, list, counts, fallen, paused, setPaused, server, markShown, waiting } = radar;
   const [view, setView] = useState('duos'); // solo en pantallas angostas, donde no caben las dos columnas
   const [single, setSingle] = useState(() => localStorage.getItem(LAYOUT_KEY) !== 'extended');
   const [recap, setRecap] = useState(null);
@@ -61,13 +61,20 @@ export default function RadarPage() {
   const [limit, setLimit] = useState(ROWS);
   const period = filters.maxAge > 60 ? `últimas ${filters.maxAge / 60} horas` : filters.maxAge ? 'última hora' : 'últimas 24 horas';
   const quick = useQuickProfile();
+  // El brillo de los nuevos empieza a contar cuando de verdad se ven.
+  useEffect(() => {
+    const mark = () => !document.hidden && markShown(list.slice(0, limit));
+    mark();
+    document.addEventListener('visibilitychange', mark);
+    return () => document.removeEventListener('visibilitychange', mark);
+  }, [list, limit, markShown]);
   const soundOn = filters.soundDuo || filters.soundDeath;
 
   return (
     <div className="flex h-full flex-col">
       {/* Todo en una sola línea: los filtros se abren solo cuando hacen falta. */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card/80 px-3 py-1.5">
-        <Segmented options={SHORT_PRESETS} value={filters.preset} onChange={(preset) => patchFilters({ preset })} counts={counts} />
+        <Segmented options={SHORT_PRESETS} value={filters.preset} onChange={(preset) => patchFilters({ preset })} counts={counts} news={waiting} />
         <FiltersMenu radar={radar} />
         <ActiveChips filters={filters} patch={patchFilters} />
 
@@ -128,7 +135,7 @@ export default function RadarPage() {
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <section className={cn('min-w-0 flex-1 overflow-y-auto p-2', single && '@container', view !== 'duos' && 'hidden lg:block')}>
+        <section className={cn('min-w-0 flex-1 overflow-y-auto p-2', single && '@container/list', view !== 'duos' && 'hidden lg:block')}>
           {list.length === 0 ? (
             <p className="py-12 text-center text-sm text-muted-foreground">
               {stats.lastPoll ? 'Ningún dúo con estos filtros todavía. El radar sigue escuchando…' : 'Cargando kills recientes…'}
@@ -192,13 +199,12 @@ export default function RadarPage() {
 function DuoRow({ duo, radar, onKill, onDeath, wide }) {
   const { user } = useAuth();
   const quick = useQuickProfile();
-  const { server, names, now, isTracked, isFresh, isNewDuo, trackPlayers, saveDuo } = radar;
-  const [seen, setSeen] = useState(false); // al abrir su perfil deja de brillar
+  const { server, names, now, myId, isTracked, isFresh, isNewDuo, dismissNew, trackPlayers, saveDuo } = radar;
   const min = minutes(duo.time, now);
   const fresh = isFresh(duo.event.EventId);
-  const glow = !seen && isNewDuo(duo);
+  const glow = isNewDuo(duo);
   const openProfile = () => {
-    setSeen(true);
+    dismissNew(duo);
     quick.open(server, duo.members);
   };
   const tracked = duo.members.every((m) => isTracked(server, m.Id));
@@ -220,7 +226,7 @@ function DuoRow({ duo, radar, onKill, onDeath, wide }) {
       onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && openProfile()}
       className={cn(
         'flex cursor-pointer items-stretch gap-2 overflow-hidden rounded-lg border bg-card pr-1 transition-colors hover:border-primary/60 hover:bg-accent/40',
-        selected ? 'border-primary' : glow ? (GLOW[duo.tags[0]] ?? GLOW.other) : fresh ? 'border-emerald-400/70' : 'border-border',
+        selected ? 'border-primary' : duo.mine ? 'border-primary/60 bg-primary/10' : glow ? (GLOW[duo.tags[0]] ?? GLOW.other) : fresh ? 'border-emerald-400/70' : 'border-border',
       )}
     >
       <span className={cn('w-1 shrink-0', STRIPE[duo.tags[0]] ?? 'bg-border')} />
@@ -247,28 +253,44 @@ function DuoRow({ duo, radar, onKill, onDeath, wide }) {
         {glow && <span className="mt-0.5 rounded bg-foreground px-1 text-[10px] font-bold text-background">NUEVO</span>}
       </div>
 
-      <div className="min-w-0 flex-1 py-1.5">
+      {/* Se mide este hueco, no la pantalla: también se angosta al abrir el perfil rápido o con 2 columnas. */}
+      <div className="@container/duo min-w-0 flex-1 py-1.5">
         <div className={cn('space-y-1', dead && 'opacity-50')}>
           {duo.members.map((m) => (
-            <div key={m.Id} className="min-w-0 sm:flex sm:items-center sm:gap-2">
+            <div key={m.Id} className="min-w-0 @[470px]/duo:flex @[470px]/duo:items-center @[470px]/duo:gap-2">
               {/* Nombre a la izquierda con ancho fijo: las armas de los dos quedan alineadas una sobre otra. */}
-              <div className="flex min-w-0 items-baseline gap-1.5 sm:block sm:w-44 sm:shrink-0 sm:leading-tight">
-                <p className="truncate text-sm font-semibold">{m.Name}</p>
+              <div className="flex min-w-0 items-baseline gap-1.5 @[470px]/duo:block @[470px]/duo:w-44 @[470px]/duo:shrink-0 @[470px]/duo:leading-tight">
+                <p className="flex max-w-[60%] shrink-0 items-center gap-1 text-sm font-semibold @[470px]/duo:max-w-none">
+                  <span className="truncate">{m.Name}</span>
+                  {duo.mine && (
+                    <span className={cn('shrink-0 rounded px-1 text-[10px] font-bold leading-4', m.Id === myId ? 'bg-primary text-primary-foreground' : 'bg-primary/20 text-primary')}>
+                      {m.Id === myId ? 'TÚ' : 'TU DÚO'}
+                    </span>
+                  )}
+                </p>
                 <p className="truncate text-[11px] text-muted-foreground">
                   {m.AverageItemPower > 0 && <span className="mr-1.5 text-xs font-bold text-primary">{Math.round(m.AverageItemPower)}</span>}
                   {names[weaponBase(weaponOf(m))]}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-px sm:flex-nowrap">
+              {/* Siempre en una fila: los íconos se encogen y, si ni así, se quita la montura. */}
+              <div className="flex min-w-0 flex-1 gap-px">
                 {GEAR.map((slot) =>
                   m.AverageItemPower > 0 || m.Equipment?.[slot]?.Type ? (
-                    <GearSlot key={slot} equipment={m.Equipment} slot={slot} size={48} />
+                    <GearSlot
+                      key={slot}
+                      equipment={m.Equipment}
+                      slot={slot}
+                      size={48}
+                      fluid={m.AverageItemPower > 0}
+                      className={slot === 'Mount' ? 'hidden @[340px]/duo:block' : undefined}
+                    />
                   ) : null,
                 )}
                 {wide &&
                   m.AverageItemPower > 0 &&
                   EXTRA_GEAR.map((slot) => (
-                    <div key={slot} className="hidden @4xl:block">
+                    <div key={slot} className="hidden @4xl/list:block">
                       <GearSlot equipment={m.Equipment} slot={slot} size={48} />
                     </div>
                   ))}
@@ -351,18 +373,18 @@ function Killers({ event, others, max = 2, onClick, className, stacked }) {
       className={cn('flex rounded-md border border-red-500/30 bg-red-500/5 px-2 py-1 text-left transition-colors hover:border-red-400', className)}
     >
       {killers.slice(0, max).map((k) => (
-        <span key={k.Id} className={cn('flex min-w-0', stacked ? 'flex-col gap-0.5' : 'items-center gap-1.5')}>
+        <span key={k.Id} className={cn('flex min-w-0', stacked ? 'flex-col gap-0.5' : 'flex-wrap items-center gap-x-1.5')}>
           <span className={cn('min-w-0 leading-tight', stacked ? 'flex items-baseline gap-1.5' : 'w-24 shrink')}>
             <span className="block truncate text-xs font-semibold">{k.Name}</span>
             {k.AverageItemPower > 0 && <span className="block text-[11px] font-bold text-primary">{Math.round(k.AverageItemPower)}</span>}
           </span>
-          <span className="flex shrink-0 gap-px">
+          <span className="flex max-w-full gap-px" style={{ width: (stacked ? 47 : 41) * BRIEF.length }}>
             {BRIEF.map((slot) =>
               k.AverageItemPower > 0 || k.Equipment?.[slot]?.Type ? (
-                <CaptionedSlot key={slot} equipment={k.Equipment} slot={slot} size={stacked ? 46 : 40} />
+                <CaptionedSlot key={slot} equipment={k.Equipment} slot={slot} size={stacked ? 46 : 40} fluid />
               ) : null,
             )}
-            {!k.Equipment?.MainHand?.Type && <span className="text-[11px] text-muted-foreground">equipo sin datos</span>}
+            {!k.Equipment?.MainHand?.Type && <span className="whitespace-nowrap text-[11px] text-muted-foreground">equipo sin datos</span>}
           </span>
         </span>
       ))}
@@ -379,7 +401,7 @@ function LastKill({ event, onClick }) {
       type="button"
       onClick={onClick}
       title="Ver el recap de esta kill"
-      className="my-1.5 hidden w-[400px] shrink-0 flex-col justify-center gap-1.5 rounded-md border border-border/60 bg-background/40 px-3 text-left transition-colors hover:border-primary/60 @6xl:flex"
+      className="my-1.5 hidden w-[400px] shrink-0 flex-col justify-center gap-1.5 rounded-md border border-border/60 bg-background/40 px-3 text-left transition-colors hover:border-primary/60 @6xl/list:flex"
     >
       <span className="flex w-full items-baseline gap-1.5 text-xs text-muted-foreground">
         <span className="shrink-0">Mató a</span>

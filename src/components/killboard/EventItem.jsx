@@ -8,7 +8,9 @@ const QUALITY = { 1: 'Normal', 2: 'Bueno', 3: 'Notable', 4: 'Sobresaliente', 5: 
 
 // Ítem tal como salió en el evento (tier, encantamiento y calidad reales).
 // `names` es un mapa opcional { T6_2H_SPEAR: { name_es } } del catálogo.
-export function EventItem({ item, size = 44, names, className, ghost = false, showTier = size >= 36 }) {
+// `fluid`: dentro de una fila flex, se encoge para que quepan todos; `size` es entonces el máximo.
+export function EventItem({ item, size = 44, names, className, ghost = false, showTier = size >= 36, fluid = false }) {
+  const box = fluid ? { flex: '1 1 0', minWidth: 0, maxWidth: size, aspectRatio: '1' } : { width: size, height: size };
   const ref = useRef(null);
   const [anchor, setAnchor] = useState(null);
   const [broken, setBroken] = useState(false);
@@ -17,7 +19,7 @@ export function EventItem({ item, size = 44, names, className, ghost = false, sh
   if (!item?.Type) {
     return (
       <div
-        style={{ width: size, height: size }}
+        style={box}
         className={cn('rounded-md border border-border/40 bg-background/40', className)}
       />
     );
@@ -39,7 +41,7 @@ export function EventItem({ item, size = 44, names, className, ghost = false, sh
       ref={ref}
       onMouseEnter={show}
       onMouseLeave={() => setAnchor(null)}
-      style={{ width: size, height: size }}
+      style={box}
       className={cn('relative shrink-0', className)}
     >
       <img
@@ -79,20 +81,22 @@ const isTwoHanded = (item) => /^T\d_2H_/.test(item?.Type ?? '');
 
 // Ranura del equipo lista para pintar. Si el arma es a dos manos y no hay segunda mano,
 // se repite el arma atenuada para que se vea que esa ranura está bloqueada.
-export function GearSlot({ equipment, slot, size, names, showTier }) {
+export function GearSlot({ equipment, slot, size, names, showTier, fluid, className }) {
   const item = equipment?.[slot];
   if (slot === 'OffHand' && !item?.Type && isTwoHanded(equipment?.MainHand)) {
-    return <EventItem item={equipment.MainHand} size={size} names={names} ghost />;
+    return <EventItem item={equipment.MainHand} size={size} names={names} fluid={fluid} className={className} ghost />;
   }
-  return <EventItem item={item} size={size} names={names} showTier={showTier} />;
+  return <EventItem item={item} size={size} names={names} showTier={showTier} fluid={fluid} className={className} />;
 }
 
 // Ranura con el tier debajo en vez de encima, para íconos chicos donde la etiqueta taparía la imagen.
-export function CaptionedSlot({ equipment, slot, size }) {
+export function CaptionedSlot({ equipment, slot, size, fluid }) {
   const tier = itemTierLabel(equipment?.[slot]?.Type);
   return (
-    <span className="flex shrink-0 flex-col items-center">
-      <GearSlot equipment={equipment} slot={slot} size={size} showTier={false} />
+    <span className="flex shrink-0 flex-col items-center" style={fluid ? { flex: '1 1 0', minWidth: 0, maxWidth: size } : undefined}>
+      <span className="flex w-full justify-center">
+        <GearSlot equipment={equipment} slot={slot} size={size} showTier={false} fluid={fluid} />
+      </span>
       <span className="h-3 text-[11px] font-bold leading-3 text-foreground/90">{tier?.slice(1)}</span>
     </span>
   );
