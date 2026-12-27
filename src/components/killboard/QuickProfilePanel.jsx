@@ -8,6 +8,7 @@ import {
   eventTime,
   fetchPlayer,
   fetchPlayerEvents,
+  formatDateTime,
   formatFame,
   formatNumber,
   mergeEvents,
@@ -21,6 +22,8 @@ import { useTrackedSet } from './RadarProvider';
 
 const GEAR = ['MainHand', 'OffHand', 'Head', 'Armor', 'Shoes', 'Cape', 'Mount', 'Food', 'Potion'];
 const MAX_EVENTS = 20;
+const JUST_DIED = 30 * 60e3; // una muerte así de reciente se resalta
+const TABS = [['all', 'Todo'], ['kill', 'Kills'], ['death', 'Muertes']];
 
 // Perfil rápido de un jugador o de un dúo. No tapa ni bloquea la página: se puede ir tocando otros dúos.
 // Lo que ya se sabe (equipo e IP) sale al instante; lo demás llega de la API.
@@ -30,6 +33,7 @@ export function QuickProfilePanel({ server, members, onClose }) {
   const [data, setData] = useState({}); // id -> { player, events, error }
   const [recap, setRecap] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [only, setOnly] = useState('all'); // se conserva al tocar otro dúo
   const now = Date.now();
   const ids = members.map((m) => m.Id).join(',');
 
@@ -58,9 +62,10 @@ export function QuickProfilePanel({ server, members, onClose }) {
   const errors = [...new Set(members.map((m) => data[m.Id]?.error).filter(Boolean))];
   // Las kills que comparten salen una sola vez.
   const seen = new Set();
-  const events = mergeEvents(...members.map((m) => data[m.Id]?.events ?? []))
-    .filter((e) => !seen.has(e.EventId) && seen.add(e.EventId))
-    .slice(0, MAX_EVENTS);
+  const all = mergeEvents(...members.map((m) => data[m.Id]?.events ?? []))
+    .filter((e) => !seen.has(e.EventId) && seen.add(e.EventId));
+  const ofKind = (kind) => all.filter((e) => kind === 'all' || e.kind === kind);
+  const events = ofKind(only).slice(0, MAX_EVENTS);
   const allTracked = members.every((m) => isTracked(server, m.Id));
 
   async function track() {
@@ -89,7 +94,7 @@ export function QuickProfilePanel({ server, members, onClose }) {
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {members.map((m) => (
-          <Member key={m.Id} m={m} server={server} info={data[m.Id]} now={now} />
+          <Member key={m.Id} m={m} server={server} info={data[m.Id]} now={now} onDeath={setRecap} />
         ))}
 
         <div>
@@ -97,11 +102,31 @@ export function QuickProfilePanel({ server, members, onClose }) {
             Últimas peleas
             {loading && <Loader2 className="h-3 w-3 animate-spin" />}
           </h3>
+          {all.length > 0 && (
+            <div className="mb-2 flex gap-1">
+              {TABS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={only === id}
+                  onClick={() => setOnly(id)}
+                  className={cn(
+                    'flex-1 rounded-md border px-2 py-1 text-xs font-semibold transition-colors',
+                    only === id ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground',
+                  )}
+                >
+                  {label} ({ofKind(id).length})
+                </button>
+              ))}
+            </div>
+          )}
           {errors.map((e) => (
             <p key={e} className="text-xs text-destructive">{e}</p>
           ))}
           {!loading && !errors.length && !events.length && (
-            <p className="text-xs text-muted-foreground">La API no devuelve peleas recientes.</p>
+            <p className="text-xs text-muted-foreground">
+              {!all.length ? 'La API no devuelve peleas recientes.' : only === 'death' ? 'La API no devuelve muertes recientes.' : 'La API no devuelve kills recientes.'}
+            </p>
           )}
           <div className="space-y-1.5">
             {events.map((e) => (
@@ -127,12 +152,14 @@ export function QuickProfilePanel({ server, members, onClose }) {
   );
 }
 
-function Member({ m, server, info, now }) {
+function Member({ m, server, info, now, onDeath }) {
   const p = info?.player;
   const latest = info?.events?.[0];
   const self = latest && [latest.Killer, latest.Victim].find((x) => x.Id === m.Id);
   const gear = m.Equipment ?? self?.Equipment;
   const ip = m.AverageItemPower || self?.AverageItemPower;
+  const death = info?.events?.find((e) => e.Victim.Id === m.Id); // vienen de la más reciente a la más vieja
+  const justDied = death && now - eventTime(death) < JUST_DIED;
   const status = latest && activityStatus(eventTime(latest), now);
   const pve = p?.LifetimeStatistics?.PvE;
   const share = (v) => `${Math.round(((v ?? 0) / pve.Total) * 100)}%`;
@@ -162,10 +189,30 @@ function Member({ m, server, info, now }) {
           </Link>
         </div>
       </div>
+      {death && (
+        <button
+          type="button"
+          onClick={() => onDeath(death)}
+          title={`${formatDateTime(death.TimeStamp)} · Ver el recap de su muerte`}
+          className={cn(
+            'flex w-full items-center gap-1.5 rounded-md border px-2 py-1 text-left text-xs transition-colors hover:border-red-400',
+            justDied ? 'border-red-500/60 bg-red-500/15 text-red-200' : 'border-border text-muted-foreground',
+          )}
+        >
+          <Skull className="h-3.5 w-3.5 shrink-0 text-red-400" />
+          <span className="shrink-0">
+            Última muerte: <b className={justDied ? 'text-red-300' : 'text-foreground'}>{timeAgo(death.TimeStamp, now)}</b>
+          </span>
+          <span className="truncate">· lo mató {death.Killer.Name}</span>
+        </button>
+      )}
+      {info?.events && !info.error && !death && (
+        <p className="text-xs text-muted-foreground">Sin muertes recientes en la API.</p>
+      )}
       {gear && (
-        <div className="flex flex-wrap gap-0.5">
+        <div className="flex gap-0.5">
           {GEAR.map((slot) => (
-            <GearSlot key={slot} equipment={gear} slot={slot} size={38} />
+            <GearSlot key={slot} equipment={gear} slot={slot} size={38} fluid />
           ))}
         </div>
       )}
@@ -205,7 +252,7 @@ function Fight({ e, members, now, onOpen }) {
       <span className="flex items-center gap-1.5 text-muted-foreground">
         <Icon className={cn('h-3.5 w-3.5 shrink-0', color)} />
         <b className={color}>{label}</b>
-        <span>{timeAgo(e.TimeStamp, now)} · {n} {n === 1 ? 'participante' : 'participantes'}</span>
+        <span title={formatDateTime(e.TimeStamp)}><b className="text-foreground">{timeAgo(e.TimeStamp, now)}</b> · {n} {n === 1 ? 'participante' : 'participantes'}</span>
         <span className="ml-auto font-semibold text-primary">{formatFame(e.TotalVictimKillFame)}</span>
       </span>
       {[e.Killer, e.Victim].map((p, i) => (
@@ -217,7 +264,7 @@ function Fight({ e, members, now, onOpen }) {
           </span>
           <span className="flex gap-px">
             {EQUIP_ORDER.map((slot) => (
-              <CaptionedSlot key={slot} equipment={p.Equipment} slot={slot} size={35} />
+              <CaptionedSlot key={slot} equipment={p.Equipment} slot={slot} size={35} fluid />
             ))}
           </span>
         </span>

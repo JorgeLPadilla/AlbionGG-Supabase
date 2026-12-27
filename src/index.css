@@ -51,6 +51,14 @@
   outline-color: var(--ring);
 }
 
+/* En celular las tarjetas se perdían con el fondo casi negro: más claras y con el borde más marcado. */
+@media (max-width: 767px) {
+  :root {
+    --card: oklch(0.195 0.012 260);
+    --border: oklch(1 0 0 / 18%);
+  }
+}
+
 body {
   background-color: #000;
   color: var(--foreground);
