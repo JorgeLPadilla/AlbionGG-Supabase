@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bookmark, ChefHat, ChevronDown, Clock, Crosshair, Eye, Globe, Map as MapIcon, MapPin, LogIn, LogOut, Radar, Shield, Swords, TreePalm, User, Users, UsersRound } from 'lucide-react';
+import { Bookmark, ChefHat, ChevronDown, Clock, Crosshair, Download, Eye, Globe, Map as MapIcon, MapPin, LogIn, LogOut, Radar, Shield, Swords, TreePalm, User, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
 import { cn } from '@/lib/utils';
+import { installApp, useCanInstall } from '@/lib/pwa';
 
 function useUtcClock() {
   const [now, setNow] = useState(() => new Date());
@@ -28,6 +29,7 @@ export function AppNavbar() {
   const ref = useRef(null);
   const userMenuRef = useRef(null);
   const utcTime = useUtcClock();
+  const canInstall = useCanInstall();
 
   const mine = (items) => (user ? items : []);
   const mistsItems = [
@@ -130,6 +132,20 @@ export function AppNavbar() {
             ))}
               </div>
             ))}
+            {canInstall && (
+              <div className="mt-1 border-t border-border pt-1">
+                <button
+                  onClick={() => {
+                    setOpen(false);
+                    installApp();
+                  }}
+                  className="flex items-center gap-2.5 w-full px-3 py-2 text-sm font-medium text-left text-primary transition-colors hover:bg-primary/10"
+                >
+                  <Download className="h-4 w-4 shrink-0" />
+                  Instalar app
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

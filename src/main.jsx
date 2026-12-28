@@ -5,7 +5,10 @@ import App from './App';
 import { isConfigured } from './lib/supabase';
 import { AuthLayout } from './components/layout/AuthLayout';
 import { Card, CardContent, CardHeader, CardTitle } from './components/ui/card';
+import { startPwa } from './lib/pwa';
 import './index.css';
+
+startPwa();
 
 function MissingConfig() {
   return (
