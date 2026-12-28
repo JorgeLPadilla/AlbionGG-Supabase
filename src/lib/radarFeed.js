@@ -75,12 +75,21 @@ export async function fetchRadarFeed(server, { from, after = 0, minIp = 0 }) {
   };
 }
 
+// Sin las señales se colarían los de mundo abierto: si Supabase anda lento se insiste antes de seguir sin ellas.
+async function rpcRetry(name, args) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await supabase.rpc(name, args);
+    if (!res.error || res.error.code === 'PGRST202' || attempt >= 2) return res;
+    await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+  }
+}
+
 // Peleas con más gente y batallas grandes o con grupos de 3 o más de esos jugadores: Map id -> [{ id, time, size, outsiders, weapon }] o
 // [{ id, time, battle, party }]. weapon no viene si falta la migración radar_crowd_weapon, ni las batallas si falta radar_battles.
 export async function fetchRadarCrowd(server, players) {
   if (!players.length) return new Map();
   const args = { p_server: server, p_players: players.slice(0, 3000) };
-  const [crowd, battles] = await Promise.all([supabase.rpc('radar_crowd_of', args), supabase.rpc('radar_battles_of', args)]);
+  const [crowd, battles] = await Promise.all([rpcRetry('radar_crowd_of', args), rpcRetry('radar_battles_of', args)]);
   if (crowd.error) throw crowd.error;
   const out = new Map(
     Object.entries(crowd.data ?? {}).map(([id, list]) => [id, list.map(([event, at, size, outsiders, weapon]) => ({ id: event, time: at * 1000, size, outsiders, weapon }))]),
