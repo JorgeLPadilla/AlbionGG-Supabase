@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Eye, Handshake, Loader2, Plus, RefreshCw, Skull, StickyNote, Swords, Trash2, UsersRound } from 'lucide-react';
+import { ChevronRight, Eye, Handshake, Loader2, Plus, RefreshCw, Skull, StickyNote, Swords, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { PlayerSearch } from '@/components/killboard/PlayerSearch';
 import { useQuickProfile } from '@/components/killboard/QuickProfile';
-import { GearSlot } from '@/components/killboard/EventItem';
+import { CaptionedSlot } from '@/components/killboard/EventItem';
 import { errorText } from '@/lib/supabase';
 import {
   SERVER_SHORT,
@@ -31,6 +31,7 @@ import { cn } from '@/lib/utils';
 
 const REFRESH_MS = 2 * 60 * 1000;
 const AUTO_KEY = 'albion-tracked-auto';
+const IDLE_KEY = 'albion-tracked-idle';
 const GEAR = ['MainHand', 'OffHand', 'Head', 'Armor', 'Shoes', 'Cape', 'Mount'];
 
 // Lo último que se cargó: al volver a la pestaña se ve al instante en vez de empezar de cero.
@@ -44,15 +45,17 @@ const selfIn = (e, playerId) =>
 function summarize(events, playerId) {
   if (!events?.length) return { last: null };
   const latest = events[0];
-  const self = selfIn(latest, playerId) ?? latest.Killer;
+  // Si en la última no pegó, la API no da su equipo: se usa el de la pelea más reciente que sí lo traiga.
+  const seen = events.map((e) => selfIn(e, playerId)).filter(Boolean);
+  const self = seen.find((p) => p.Equipment?.MainHand?.Type) ?? seen[0];
   return {
     last: eventTime(latest),
     lastKill: events.find((e) => e.kind === 'kill') ?? null,
     lastAssist: events.find((e) => e.kind === 'assist') ?? null,
     lastDeath: events.find((e) => e.kind === 'death') ?? null,
-    gear: self.Equipment,
-    ip: self.AverageItemPower,
-    guild: self.GuildName,
+    gear: self?.Equipment,
+    ip: self?.AverageItemPower,
+    guild: seen[0]?.GuildName,
     partners: partnerScores(events, playerId),
   };
 }
@@ -107,6 +110,7 @@ export default function TrackedPlayersPage() {
   const [lastRefresh, setLastRefresh] = useState(cached.lastRefresh);
   const [now, setNow] = useState(Date.now());
   const [auto, setAuto] = useState(() => localStorage.getItem(AUTO_KEY) !== '0');
+  const [showIdle, setShowIdle] = useState(() => localStorage.getItem(IDLE_KEY) === '1');
   const [server, setServer] = useState(lastServer);
   const [adding, setAdding] = useState(false);
   const [toRemove, setToRemove] = useState(null);
@@ -218,12 +222,32 @@ export default function TrackedPlayersPage() {
     ...pairs.map((p) => ({ key: `duo-${p.a.id}-${p.b.id}`, members: [p.a, p.b].sort((x, y) => lastOf(y) - lastOf(x)) })),
     ...sorted.filter((t) => !used.has(t.id)).map((t) => ({ key: t.id, members: [t] })),
   ].sort((x, y) => Math.max(...y.members.map(lastOf)) - Math.max(...x.members.map(lastOf)));
+  // Quien lleva más de un día sin pelear va aparte, para que no estorbe a los que sí están jugando.
+  const isIdle = (t) => activity[t.id] !== undefined && !activity[t.id].error && ['cold', 'unknown'].includes(activityStatus(lastOf(t), now).id);
+  const idle = entries.filter((en) => en.members.every(isIdle));
+  const playing = entries.filter((en) => !idle.includes(en));
+  const manyServers = new Set((list ?? []).map((t) => t.server)).size > 1;
+  const renderCards = (cards) => (
+    <div className="grid items-start gap-2 xl:grid-cols-2">
+      {cards.map((en) => (
+        <div
+          key={en.key}
+          title={en.members.length > 1 ? 'Juegan en dúo' : undefined}
+          className="flex overflow-hidden rounded-lg border border-border bg-card"
+        >
+          <span className={cn('w-1 shrink-0', en.members.length > 1 && 'bg-primary')} />
+          <div className="min-w-0 flex-1 divide-y divide-border/60">{en.members.map(renderRow)}</div>
+        </div>
+      ))}
+    </div>
+  );
   const renderRow = (t) => (
     <TrackedRow
       key={t.id}
       t={t}
       info={activity[t.id]}
       now={now}
+      showServer={manyServers}
       onOpen={() =>
         quick.open(t.server, [
           {
@@ -322,21 +346,25 @@ export default function TrackedPlayersPage() {
             </div>
           </div>
 
-          <div className="grid items-start gap-2 xl:grid-cols-2">
-            {entries.map((en) =>
-              en.members.length === 1 ? (
-                renderRow(en.members[0])
-              ) : (
-                <div key={en.key} className="rounded-2xl border border-primary/30 bg-primary/5 p-2 space-y-1.5">
-                  <p className="px-1 text-xs font-semibold text-primary flex items-center gap-1.5">
-                    <UsersRound className="h-3.5 w-3.5" />
-                    Dúo · {en.members.map((m) => m.name).join(' + ')}
-                  </p>
-                  {en.members.map(renderRow)}
-                </div>
-              ),
-            )}
-          </div>
+          {playing.length > 0 && renderCards(playing)}
+
+          {idle.length > 0 && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                aria-expanded={showIdle}
+                onClick={() => {
+                  localStorage.setItem(IDLE_KEY, showIdle ? '0' : '1');
+                  setShowIdle(!showIdle);
+                }}
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <ChevronRight className={cn('h-4 w-4 transition-transform', showIdle && 'rotate-90')} />
+                Sin pelear en más de un día ({idle.reduce((n, en) => n + en.members.length, 0)})
+              </button>
+              {showIdle && renderCards(idle)}
+            </div>
+          )}
         </>
       )}
 
@@ -358,97 +386,113 @@ const LINE = {
   death: { Icon: Skull, color: 'text-red-400', text: 'Murió contra ' },
 };
 
-function EventLine({ event, kind, now }) {
+function EventLine({ event, kind, now, short }) {
   if (!event) return null;
   const other = kind === 'death' ? event.Killer : event.Victim;
   const { Icon, color, text } = LINE[kind];
+  const ago = timeAgo(event.TimeStamp, now);
   return (
-    <p className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
+    <p className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-muted-foreground" title={`${text}${other.Name} ${ago}`}>
       <Icon className={cn('h-3 w-3 shrink-0', color)} />
-      <span className="truncate">
-        {text}
-        <span className="text-foreground">{other.Name}</span> {timeAgo(event.TimeStamp, now)}
-      </span>
+      {short ? (
+        <span className="whitespace-nowrap">{ago.replace('hace ', '')}</span>
+      ) : (
+        <>
+          <span className="truncate text-foreground">{other.Name}</span>
+          <span className="shrink-0">{ago.replace('hace ', '')}</span>
+        </>
+      )}
     </p>
   );
 }
 
-function TrackedRow({ t, info, now, onOpen, onRemove, onSaveNote }) {
+function TrackedRow({ t, info, now, showServer, onOpen, onRemove, onSaveNote }) {
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState(t.note ?? '');
   const status = activityStatus(info?.last, now);
   const loading = info === undefined;
+  const events = [
+    ['kill', info?.lastKill],
+    ['assist', info?.lastAssist],
+    ['death', info?.lastDeath],
+  ];
 
+  // Se mide la tarjeta, no la pantalla: con 2 columnas o el perfil rápido abierto también se acomoda.
   return (
-    <div
-      className="role-row group rounded-xl border border-border bg-card p-3 grid gap-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] items-center transition-all hover:-translate-y-px hover:shadow-lg"
-      style={{ '--role': status.color }}
-    >
-      <button type="button" onClick={onOpen} className="text-left min-w-0">
-        <div className="flex items-center gap-2">
-          <span
-            className={cn('h-2.5 w-2.5 rounded-full shrink-0', status.id === 'hot' && 'animate-pulse')}
-            style={{ background: status.color }}
-          />
-          <span className="font-semibold truncate transition-colors group-hover:text-primary">{t.name}</span>
-          <Badge variant="outline" className="text-[10px] px-1.5">{SERVER_SHORT[t.server]}</Badge>
-        </div>
-        <p className="text-xs text-muted-foreground truncate pl-4.5">{info?.guild || t.guild_name || 'Sin gremio'}</p>
-        <p className="text-xs pl-4.5" style={{ color: status.color }}>
-          {loading ? 'Cargando…' : info?.error ? 'Error al consultar' : info?.last ? `${status.label} · ${timeAgo(info.last, now)}` : status.label}
-        </p>
-      </button>
+    <div className="@container/track px-2 py-1 transition-colors hover:bg-accent/40">
+      <div className="flex flex-wrap items-center gap-x-2 @[640px]/track:flex-nowrap">
+        <button
+          type="button"
+          onClick={onOpen}
+          title={`${info?.guild || t.guild_name || 'Sin gremio'} · ver perfil rápido`}
+          className="group min-w-0 flex-1 text-left leading-tight @[640px]/track:w-36 @[640px]/track:flex-none"
+        >
+          <span className="flex items-center gap-1.5">
+            <span
+              className={cn('h-2 w-2 shrink-0 rounded-full', status.id === 'hot' && 'animate-pulse')}
+              style={{ background: status.color }}
+            />
+            <span className="truncate text-sm font-semibold transition-colors group-hover:text-primary">{t.name}</span>
+            {showServer && <span className="shrink-0 text-[10px] text-muted-foreground">{SERVER_SHORT[t.server]}</span>}
+          </span>
+          <span className="block truncate pl-3.5 text-[11px] text-muted-foreground">
+            <span className="font-medium" style={{ color: status.color }}>
+              {loading ? 'Cargando…' : info?.error ? 'Error al consultar' : info?.last ? timeAgo(info.last, now) : status.label}
+            </span>
+            {info?.ip > 0 && <> · IP {Math.round(info.ip)}</>}
+          </span>
+          {t.note && !editing && (
+            <span className="block truncate pl-3.5 text-[11px] text-amber-300/90" title={t.note}>
+              {t.note}
+            </span>
+          )}
+        </button>
 
-      <div className="min-w-0 space-y-1.5">
         {info?.gear && (
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="order-last flex w-full min-w-0 gap-0.5 @[640px]/track:order-none @[640px]/track:w-auto @[640px]/track:flex-1">
             {GEAR.map((slot) => (
-              <GearSlot key={slot} equipment={info.gear} slot={slot} size={52} />
+              <CaptionedSlot key={slot} equipment={info.gear} slot={slot} size={42} fluid />
             ))}
-            {info.ip > 0 && <span className="text-sm font-medium text-muted-foreground ml-1.5">IP {Math.round(info.ip)}</span>}
           </div>
         )}
-        <EventLine event={info?.lastKill} kind="kill" now={now} />
-        <EventLine event={info?.lastAssist} kind="assist" now={now} />
-        <EventLine event={info?.lastDeath} kind="death" now={now} />
-        {editing ? (
-          <Input
-            autoFocus
-            value={note}
-            maxLength={200}
-            placeholder="Nota (build que usa, con quién juega…)"
-            onChange={(e) => setNote(e.target.value)}
-            onBlur={() => {
-              setEditing(false);
-              onSaveNote(note);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-              if (e.key === 'Escape') {
-                setNote(t.note ?? '');
-                setEditing(false);
-              }
-            }}
-            className="h-8 text-xs"
-          />
-        ) : (
-          t.note && (
-            <p className="text-xs text-amber-300/90 flex items-center gap-1.5">
-              <StickyNote className="h-3 w-3 shrink-0" />
-              <span className="truncate">{t.note}</span>
-            </p>
-          )
-        )}
-      </div>
 
-      <div className="flex gap-1 justify-end">
-        <Button variant="ghost" size="icon" title="Nota" onClick={() => setEditing(true)}>
-          <StickyNote className="h-4 w-4" />
-        </Button>
-        <Button variant="ghost" size="icon" title="Dejar de rastrear" onClick={onRemove}>
-          <Trash2 className="h-4 w-4 text-destructive" />
-        </Button>
+        <div className="flex shrink-0 gap-2 @[640px]/track:hidden">
+          {events.map(([kind, e]) => <EventLine key={kind} event={e} kind={kind} now={now} short />)}
+        </div>
+        <div className="hidden w-40 shrink-0 @[640px]/track:block">
+          {events.map(([kind, e]) => <EventLine key={kind} event={e} kind={kind} now={now} />)}
+        </div>
+
+        <div className="ml-auto flex shrink-0 @[640px]/track:flex-col">
+          <Button variant="ghost" size="icon" className="h-6 w-6" title="Nota" aria-label={`Nota de ${t.name}`} onClick={() => setEditing(true)}>
+            <StickyNote className="h-3.5 w-3.5" />
+          </Button>
+          <Button variant="ghost" size="icon" className="h-6 w-6" title="Dejar de rastrear" aria-label={`Dejar de rastrear a ${t.name}`} onClick={onRemove}>
+            <Trash2 className="h-3.5 w-3.5 text-destructive" />
+          </Button>
+        </div>
       </div>
+      {editing && (
+        <Input
+          autoFocus
+          value={note}
+          maxLength={200}
+          placeholder="Nota (build que usa, con quién juega…)"
+          onChange={(e) => setNote(e.target.value)}
+          onBlur={() => {
+            setEditing(false);
+            onSaveNote(note);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') {
+              setNote(t.note ?? '');
+              setEditing(false);
+            }
+          }}
+          className="my-1 h-7 text-xs"
+        />
+      )}
     </div>
   );
 }
