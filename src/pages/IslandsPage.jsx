@@ -108,6 +108,7 @@ function IslandCard({ island, now, onOpen, onEdit, onDelete }) {
       onKeyDown={(e) => e.key === 'Enter' && onOpen()}
       className={cn(
         'group relative rounded-xl border bg-card/70 p-3 transition-all hover:-translate-y-0.5 hover:shadow-lg cursor-pointer',
+        menu && 'z-30', // que el menú tape también las tarjetas de abajo
         stats.ready > 0 ? 'border-green-500/50 hover:border-green-400/70' : 'border-border/50 hover:border-primary/40',
       )}
     >
@@ -126,7 +127,7 @@ function IslandCard({ island, now, onOpen, onEdit, onDelete }) {
             <MoreVertical className="h-4 w-4" />
           </button>
           {menu && (
-            <div className="absolute right-0 top-7 z-20 w-36 rounded-lg border border-border bg-popover shadow-lg py-1" onMouseLeave={() => setMenu(false)}>
+            <div className="absolute right-0 top-7 z-20 w-36 rounded-lg border border-border bg-card shadow-xl py-1" onMouseLeave={() => setMenu(false)}>
               <button type="button" onClick={() => { setMenu(false); onEdit(); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-white/5">
                 <Pencil className="h-3.5 w-3.5" /> Editar
               </button>

@@ -277,6 +277,16 @@ export function timeAgo(date, now = Date.now()) {
   return d === 1 ? 'hace 1 día' : `hace ${d} días`;
 }
 
+// Cuántos ayudaron en la kill, sin contar al que dio el golpe final: si el DPS mata y el healer ayuda, es 1.
+export function helpersIn(e) {
+  if (!e.Participants?.length) return Math.max(0, (e.numberOfParticipants ?? 1) - 1);
+  return new Set(e.Participants.map((p) => p.Id).filter((id) => id !== e.Killer.Id)).size;
+}
+export function helpersText(e) {
+  const n = helpersIn(e);
+  return n === 0 ? 'sin ayuda' : `${n} ${n === 1 ? 'participante' : 'participantes'}`;
+}
+
 export const formatDateTime = (date) =>
   new Date(date).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
 

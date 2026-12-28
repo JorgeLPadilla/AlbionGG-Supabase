@@ -61,7 +61,7 @@ export function duoFromEvent(e) {
     time: eventTime(e),
     tags: duoTags(members),
     fameOk: fameOk(e),
-    capped: members.some(isCapped),
+    capped: members.some(isCapped) || isReduced(e),
   };
 }
 
@@ -102,6 +102,19 @@ function gearIp(eq) {
 // equipo, y donde el juego lo rebaja queda por debajo (todo 8.4 da 1560 y sale 1350).
 const MIN_SPEC_IP = 100;
 export const isCapped = (m) => m.AverageItemPower > 0 && m.AverageItemPower < gearIp(m.Equipment) + MIN_SPEC_IP;
+
+// En Hellgate el rebajado es parejo para los dos bandos: ahí a nadie le suma 200 la especialización, y fuera de ahí lo normal
+// es de 300 a 450. Con equipo barato no se puede saber: por debajo de 1200 casi no se rebaja.
+const REDUCED_SPEC_IP = 200;
+const REDUCED_FROM = 1200;
+export function isReduced(e) {
+  const known = [e.Killer, ...(e.Participants ?? []), e.Victim].filter((p) => p.AverageItemPower > 0);
+  return (
+    new Set(known.map((p) => p.Id)).size > 1 &&
+    known.some((p) => p.AverageItemPower >= REDUCED_FROM) &&
+    known.every((p) => p.AverageItemPower < gearIp(p.Equipment) + REDUCED_SPEC_IP)
+  );
+}
 
 // ---- Mundo abierto ----
 
@@ -318,14 +331,14 @@ export function buildFallen(deaths, partners, isTracked) {
   }
 
   return groups
-    .map((g) => ({ ...g, tags: duoTags(g.members), gear: bestGear(g.members), tracked: g.members.some((m) => isTracked(m.Id)) }))
+    .map((g) => ({ ...g, reduced: [...g.fallen.values()].every((d) => isReduced(d.event)), tags: duoTags(g.members), gear: bestGear(g.members), tracked: g.members.some((m) => isTracked(m.Id)) }))
     .sort((a, b) => b.time - a.time);
 }
 
 // Qué dúos caídos se muestran. Los rastreados pasan siempre.
 export function matchesFallen(g, { deathPreset, deathGear, minIp, hideCapped }) {
   if (g.tracked) return true;
-  if (hideCapped && g.members.some(isCapped)) return false;
+  if (hideCapped && (g.reduced || g.members.some(isCapped))) return false;
   if (deathPreset === 'tagged' ? !g.tags.length : deathPreset !== 'all' && !g.tags.includes(deathPreset)) return false;
   if (minIp && g.members.some((m) => m.AverageItemPower > 0 && m.AverageItemPower < minIp)) return false;
   return g.gear >= (deathGear || 0);

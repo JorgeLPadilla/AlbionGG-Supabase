@@ -10,7 +10,7 @@ import { PRESETS, Segmented } from '@/components/killboard/DuoParts';
 import { useQuickProfile } from '@/components/killboard/QuickProfile';
 import { DEFAULT_FILTERS, beep, useRadar } from '@/components/killboard/RadarProvider';
 import { useAuth } from '@/lib/auth';
-import { SERVERS, formatFame, formatNumber, timeAgo } from '@/lib/killboard';
+import { SERVERS, formatFame, formatNumber, helpersText, timeAgo } from '@/lib/killboard';
 import { GEAR_LEVELS, killersIn, weaponBase, weaponOf } from '@/lib/radar';
 import { cn } from '@/lib/utils';
 
@@ -48,6 +48,8 @@ const SOUND_KINDS = [
 ];
 const STRIPE = { healer: 'bg-emerald-400', oneshot: 'bg-orange-400' };
 
+// 45 min, 1h 58m
+const shortTime = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)}h ${min % 60}m`);
 const minutes = (time, now) => Math.max(0, Math.round((now - time) / 60e3));
 const gearLabel = (v) => GEAR_LEVELS.find((g) => g.value === v)?.label.split(' ')[0];
 
@@ -88,7 +90,7 @@ export default function RadarPage() {
             >
               <span className={cn('h-2 w-2 rounded-full', paused ? 'bg-muted-foreground' : 'bg-emerald-400 animate-pulse')} />
               {paused ? 'En pausa' : stats.lastPoll ? timeAgo(stats.lastPoll, now) : 'Cargando…'}
-              {stats.newest && <span className="hidden md:inline">· retraso de la API {minutes(stats.newest, now)} min</span>}
+              {stats.newest && <span className="hidden md:inline">· retraso de la API {shortTime(minutes(stats.newest, now))}</span>}
             </span>
           )}
           <Button
@@ -247,9 +249,9 @@ function DuoRow({ duo, radar, onKill, onDeath, wide }) {
       <span className={cn('w-1 shrink-0', STRIPE[duo.tags[0]] ?? 'bg-border')} />
       <div className="flex w-12 shrink-0 flex-col items-center justify-center text-center leading-tight">
         <span className={cn('text-lg font-bold tabular-nums', min <= 10 ? 'text-emerald-400' : min <= 20 ? 'text-amber-300' : 'text-muted-foreground')}>
-          {min}
+          {min < 60 ? min : `${Math.floor(min / 60)}h`}
         </span>
-        <span className="text-[10px] text-muted-foreground">min</span>
+        <span className={cn('text-muted-foreground', min < 60 ? 'text-[10px]' : 'text-sm font-bold leading-none tabular-nums')}>{min < 60 ? 'min' : `${min % 60}m`}</span>
         <span className="text-[10px] text-muted-foreground" title={`${duo.kills} ${duo.kills === 1 ? 'kill vista' : 'kills vistas'}`}>
           <Swords className="mr-0.5 inline h-2.5 w-2.5" />
           {duo.kills}
@@ -331,6 +333,7 @@ function DuoRow({ duo, radar, onKill, onDeath, wide }) {
             <p className="flex items-center gap-1 text-xs font-semibold text-red-400">
               <Skull className="h-3 w-3 shrink-0" />
               {duo.deaths.length === 2 ? 'Cayeron los dos' : `Cayó ${lastDeath.event.Victim.Name}`} {timeAgo(lastDeath.time, now)}
+              <span className="font-normal text-muted-foreground">· {helpersText(lastDeath.event)}</span>
             </p>
             <KillersToggle open={showKillers} onClick={stop(() => setShowKillers(!showKillers))} />
             {showKillers && <Killers event={lastDeath.event} others={duo.deaths.map((d) => d.event)} onClick={stop(() => onDeath(lastDeath.event))} className="flex-wrap gap-x-4 gap-y-1" />}
@@ -430,7 +433,7 @@ function LastKill({ event, onClick }) {
         <span className="shrink-0">Mató a</span>
         <span className="truncate text-sm font-semibold text-foreground">{v.Name}</span>
         {v.AverageItemPower > 0 && <span className="shrink-0 font-bold text-primary">{Math.round(v.AverageItemPower)}</span>}
-        <span className="ml-auto shrink-0">{formatFame(event.TotalVictimKillFame)} de fama</span>
+        <span className="ml-auto shrink-0">{helpersText(event)} · {formatFame(event.TotalVictimKillFame)} de fama</span>
       </span>
       <span className="flex gap-px">
         {GEAR.map((slot) => (
@@ -500,6 +503,7 @@ function GoneCard({ duo, radar, onKill }) {
             <p className="flex min-w-0 items-center gap-1 text-xs font-semibold text-red-400">
               <Skull className="h-3 w-3 shrink-0" />
               <span className="truncate">{duo.deaths.length === 2 ? 'Cayeron los dos' : `Cayó ${last.event.Victim.Name}`} {timeAgo(last.time, now)}</span>
+              <span className="shrink-0 font-normal text-muted-foreground">· {helpersText(last.event)}</span>
             </p>
             <KillersToggle open={showKillers} className="shrink-0" onClick={stop(() => setShowKillers(!showKillers))} />
           </div>
@@ -534,6 +538,8 @@ function FallenCard({ g, radar, onKill }) {
       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
         <span className={cn('h-2 w-2 shrink-0 rounded-full', STRIPE[g.tags[0]] ?? 'bg-border')} />
         <span className="font-semibold text-foreground">{timeAgo(g.time, now)}</span>
+        <span className="truncate">· {helpersText(last)}</span>
+        {g.reduced && <span className="font-semibold text-amber-300" title="El IP de todos salió rebajado: fue en Hellgate o en Profundidades">Hellgate</span>}
         {g.tracked && (
           <span className="flex items-center gap-0.5 font-semibold text-primary">
             <Eye className="h-3 w-3" /> rastreado

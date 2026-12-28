@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Coins, Handshake, Skull, Swords, Users } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { itemsByIds } from '@/lib/catalog';
-import { areaLabel, formatDateTime, formatNumber, playerPath, timeAgo } from '@/lib/killboard';
+import { areaLabel, formatDateTime, formatNumber, playerPath, helpersText, timeAgo } from '@/lib/killboard';
 import { fetchRadarInventory } from '@/lib/radarFeed';
 import { cn } from '@/lib/utils';
 import { EQUIP_ORDER, GearSlot, EventItem } from './EventItem';
@@ -282,7 +282,7 @@ function RecapBody({ event, server, focusId, kind, now, open, onPlayer }) {
             <p className="font-mono text-sm text-foreground/80">{formatDateTime(event.TimeStamp)}</p>
             <p>{timeAgo(event.TimeStamp, now)}</p>
             <p className="inline-flex items-center gap-1">
-              <Users className="h-3 w-3" /> {count} {count === 1 ? 'participante' : 'participantes'}
+              <Users className="h-3 w-3" /> {helpersText(event)}
             </p>
             {area && <p>{area}</p>}
           </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { PlayerLink } from './QuickProfile';
 import { Maximize2, Users } from 'lucide-react';
-import { areaLabel, formatDateTime, formatFame, formatNumber, timeAgo } from '@/lib/killboard';
+import { areaLabel, formatDateTime, formatFame, formatNumber, helpersText, timeAgo } from '@/lib/killboard';
 import { cn } from '@/lib/utils';
 import { CaptionedSlot, EQUIP_ORDER } from './EventItem';
 import { EventRecap, KIND_STYLE } from './EventRecap';
@@ -90,7 +90,7 @@ export function EventCard({ event, server, focusId, rivalId, now }) {
           </span>
           <span className="text-[11px] text-muted-foreground whitespace-nowrap inline-flex items-center gap-1">
             <Users className="h-3 w-3" />
-            {event.numberOfParticipants ?? event.Participants?.length ?? 0}
+            {helpersText(event)}
             {area && <span className="hidden sm:inline">· {area}</span>}
           </span>
           <Maximize2 className="h-3.5 w-3.5 text-muted-foreground transition-colors group-hover:text-primary" />

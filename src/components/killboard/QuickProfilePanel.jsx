@@ -13,7 +13,7 @@ import {
   formatNumber,
   mergeEvents,
   playerPath,
-  timeAgo,
+  helpersText, timeAgo,
 } from '@/lib/killboard';
 import { cn } from '@/lib/utils';
 import { CaptionedSlot, EQUIP_ORDER, GearSlot } from './EventItem';
@@ -241,7 +241,6 @@ const KIND = {
 // Una pelea con el set completo de los dos: arriba quien mató, abajo la víctima.
 function Fight({ e, members, now, onOpen }) {
   const { Icon, color, border, label } = KIND[e.kind];
-  const n = e.numberOfParticipants ?? e.Participants?.length ?? 1;
   return (
     <button
       type="button"
@@ -252,7 +251,7 @@ function Fight({ e, members, now, onOpen }) {
       <span className="flex items-center gap-1.5 text-muted-foreground">
         <Icon className={cn('h-3.5 w-3.5 shrink-0', color)} />
         <b className={color}>{label}</b>
-        <span title={formatDateTime(e.TimeStamp)}><b className="text-foreground">{timeAgo(e.TimeStamp, now)}</b> · {n} {n === 1 ? 'participante' : 'participantes'}</span>
+        <span title={formatDateTime(e.TimeStamp)}><b className="text-foreground">{timeAgo(e.TimeStamp, now)}</b> · {helpersText(e)}</span>
         <span className="ml-auto font-semibold text-primary">{formatFame(e.TotalVictimKillFame)}</span>
       </span>
       {[e.Killer, e.Victim].map((p, i) => (

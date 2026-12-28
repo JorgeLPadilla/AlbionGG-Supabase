@@ -18,6 +18,7 @@ import {
   bestGear,
   fetchWeaponNames,
   isCleanDeath,
+  isReduced,
   matchesFallen,
   matchesFilters,
   pairKey,
@@ -27,6 +28,8 @@ import { HISTORY_HOURS, fetchRadarCrowd, fetchRadarFeed } from '@/lib/radarFeed'
 import { loadRadarCache, saveRadarCache } from '@/lib/radarCache';
 
 const POLL_MS = 30 * 1000;
+// Se piden también kills de menos IP que el del filtro: en Hellgate sale rebajado, y así se sabe quién se fue para allá.
+const HELLGATE_IP = 1200;
 const BACKFILL_PAGES = 12; // ~600 kills; pedir más hace que la API frene (429)
 const CATCHUP_PAGES = 6;
 const MAX_DUOS = 1500;
@@ -108,17 +111,22 @@ const feedMs = (maxAge) => Math.max(EVIDENCE_WINDOW, windowMs(maxAge));
 const validSighting = (s, f) => (s.fameOk || !f.hideLowFame) && !(s.capped && f.hideCapped);
 
 // Vista del dúo: su última kill válida y cuántas lleva.
-function viewDuo(d, f, crowd) {
-  const ok = d.sightings.filter((s) => validSighting(s, f));
-  if (!ok.length) return null;
+function viewDuo(d, f, crowd, lastDeath) {
+  const valid = d.sightings.filter((s) => validSighting(s, f));
+  if (!valid.length) return null;
+  // Si a veces matan con equipo que no llega al IP mínimo, cuentan solo las que sí.
+  const enoughIp = valid.filter((s) => !s.members.some((m) => m.AverageItemPower > 0 && m.AverageItemPower < (Number(f.minIp) || 0)));
+  const ok = enoughIp.length ? enoughIp : valid;
   // De quien no pegó, la API solo da el arma: se completa con otra kill del dúo donde sí pegara.
   const members = ok[0].members.map((m) => {
     if (m.AverageItemPower > 0) return m;
     return d.sightings.flatMap((s) => s.members).find((x) => x.Id === m.Id && x.AverageItemPower > 0) ?? m;
   });
   const { openWorld, lastFight, exit } = assessDuo(members, ok, crowd);
-  // Su kill más nueva fue con el IP rebajado: están en Hellgate o Profundidades.
-  const capped = f.hideCapped && d.sightings.find((s) => s.capped && s.time > ok[0].time);
+  // Lo último que se supo fue una kill o una muerte con el IP rebajado: están en Hellgate o Profundidades.
+  const reduced = [...d.sightings.filter((s) => s.capped), ...members.map((m) => lastDeath.get(m.Id)).filter((x) => x && isReduced(x.event))];
+  const cappedAt = f.hideCapped ? Math.max(0, ...reduced.map((x) => x.time)) : 0;
+  const capped = cappedAt > ok[0].time && { time: cappedAt };
   // Una pelea con metiches y las mismas armas también dice que siguen activos.
   const crowdFight = lastFight?.time > ok[0].time ? lastFight : null;
   return { ...ok[0], time: crowdFight?.time ?? ok[0].time, crowdFight, members, kills: ok.length, eventIds: ok.map((s) => s.event.EventId), openWorld, exit: capped ? { time: capped.time, capped: true } : exit, confirmed: ok.length >= CLEAN_KILLS };
@@ -312,7 +320,7 @@ export function RadarProvider({ children }) {
         // Primero el recolector: se pide todo si falta historial o si el filtro de IP bajó; si no, solo lo nuevo.
         const { maxAge, minIp } = opts.current.filters;
         const from = Date.now() - feedMs(maxAge);
-        const ip = Number(minIp) || 0;
+        const ip = Math.min(Number(minIp) || 0, HELLGATE_IP);
         const prev = loaded.current;
         const full = !prev || from < prev.from - 60e3 || ip < prev.minIp || prev.at < from; // lo último: hubo una pausa larga y quedaría un hueco
         const feed = await fetchRadarFeed(srv, { from, minIp: ip, after: full ? 0 : prev.seq }).catch(() => null);
@@ -446,16 +454,23 @@ export function RadarProvider({ children }) {
   useEffect(() => {
     const l = loaded.current;
     if (!started || !l) return;
-    if (Date.now() - feedMs(filters.maxAge) >= l.from - 60e3 && (Number(filters.minIp) || 0) >= l.minIp) return;
+    if (Date.now() - feedMs(filters.maxAge) >= l.from - 60e3 && Math.min(Number(filters.minIp) || 0, HELLGATE_IP) >= l.minIp) return;
     const id = setTimeout(() => poll(false), 600);
     return () => clearTimeout(id);
   }, [started, filters.maxAge, filters.minIp, poll]);
 
   const isFresh = useCallback((eventId) => now - (live.current.get(eventId) ?? 0) < NEW_MS, [now]);
 
+  // Última muerte de cada jugador, para marcar en la lista a los dúos que ya cayeron.
+  const lastDeath = useMemo(() => {
+    const m = new Map();
+    for (const d of deaths) if (!m.has(d.event.Victim.Id)) m.set(d.event.Victim.Id, d);
+    return m;
+  }, [deaths]);
+
   const everyDuo = useMemo(
-    () => [...duos.values()].map((d) => viewDuo(d, { hideLowFame: filters.hideLowFame, hideCapped: filters.hideCapped }, crowd)).filter(Boolean),
-    [duos, filters.hideLowFame, filters.hideCapped, crowd],
+    () => [...duos.values()].map((d) => viewDuo(d, { hideLowFame: filters.hideLowFame, hideCapped: filters.hideCapped, minIp: filters.minIp }, crowd, lastDeath)).filter(Boolean),
+    [duos, filters.hideLowFame, filters.hideCapped, filters.minIp, crowd, lastDeath],
   );
   const allViews = useMemo(() => {
     const min = filters.maxAge ? now - filters.maxAge * 60e3 : 0;
@@ -466,13 +481,6 @@ export function RadarProvider({ children }) {
     [allViews, filters.hideOpen, filters.onlyConfirmed],
   );
   const openCount = useMemo(() => allViews.filter((d) => d.openWorld && matchesFilters(d, filters, names)).length, [allViews, filters, names]);
-
-  // Última muerte de cada jugador, para marcar en la lista a los dúos que ya cayeron.
-  const lastDeath = useMemo(() => {
-    const m = new Map();
-    for (const d of deaths) if (!m.has(d.event.Victim.Id)) m.set(d.event.Victim.Id, d);
-    return m;
-  }, [deaths]);
 
   // Todos los que pasan los filtros, sin contar la pestaña: los avisos no dependen de cuál esté abierta.
   const everyTab = useMemo(

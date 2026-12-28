@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ExternalLink, Loader2, Skull, Swords } from 'lucide-react';
-import { fetchPlayerEvents, formatFame, formatNumber, playerPath, timeAgo } from '@/lib/killboard';
+import { fetchPlayerEvents, formatFame, formatNumber, playerPath, helpersText, timeAgo } from '@/lib/killboard';
 import { cn } from '@/lib/utils';
 import { CaptionedSlot } from './EventItem';
 
@@ -84,7 +84,6 @@ export function PlayerBrief({ server, player, onPlayer, onEvent }) {
         {list.map((e) => {
           const kill = e.kind === 'kill';
           const [me, rival] = kill ? [e.Killer, e.Victim] : [e.Victim, e.Killer];
-          const n = e.numberOfParticipants ?? e.Participants?.length ?? 1;
           return (
             <div
               key={`${e.kind}-${e.EventId}`}
@@ -116,7 +115,7 @@ export function PlayerBrief({ server, player, onPlayer, onEvent }) {
                 </button>
                 <span>IP {formatNumber(rival.AverageItemPower)}</span>
                 <span className="ml-auto">
-                  {timeAgo(e.TimeStamp, now)} · {n} {n === 1 ? 'participante' : 'participantes'} ·{' '}
+                  {timeAgo(e.TimeStamp, now)} · {helpersText(e)} ·{' '}
                   <b className="text-primary">{formatFame(e.TotalVictimKillFame)}</b>
                 </span>
               </div>
