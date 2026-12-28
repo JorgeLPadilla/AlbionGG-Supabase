@@ -7,8 +7,9 @@
 const SERVER = 'americas';
 const API = 'https://gameinfo.albiononline.com/api/gameinfo';
 const PAGE = 51;
-const MIN_PAGES = 4; // siempre se releen ~200 kills: Albion publica algunas con retraso
-const MAX_PAGES = 19; // la API no deja ir más atrás
+const STEP = 45; // las páginas se enciman: si dos seguidas no comparten kills, entre ellas falta algo
+const MIN_PAGES = 6; // siempre se releen ~270 kills: Albion publica algunas con retraso
+const MAX_PAGES = 21; // la API no deja ir más atrás
 const TIME_LIMIT = 45_000;
 
 // Mínimo amplio: cada quien ajusta el suyo en la página.
@@ -179,11 +180,11 @@ export function partyRows(events) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchPage(i, deadline) {
+async function fetchPage(i, deadline, limit = PAGE) {
   for (let attempt = 0; ; attempt++) {
     let status = 0;
     try {
-      const res = await fetch(`${API}/events?limit=${PAGE}&offset=${i * PAGE}`, {
+      const res = await fetch(`${API}/events?limit=${limit}&offset=${i * STEP}`, {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(15_000),
       });
@@ -199,22 +200,39 @@ async function fetchPage(i, deadline) {
 }
 
 // De la más nueva hacia atrás hasta llegar a lo ya leído. Si una página falla, se guarda lo que haya.
-async function readFeed(lastId, deadline) {
+// Albion a veces responde una página de hace un minuto junto a otra recién hecha, y las kills de en medio no salen en
+// ninguna: se nota porque dejan de encimarse. Esa página se pide otra vez, con otro límite para que no sea la misma copia.
+export async function readFeed(lastId, deadline, getPage = fetchPage) {
+  let prev = null; // la página anterior
   const events = new Map();
   let failed = null;
   let caughtUp = false;
+  let gap = false;
   for (let start = 0; start < MAX_PAGES && !caughtUp && !failed && Date.now() < deadline; ) {
     const n = Math.min(start === 0 ? MIN_PAGES : 3, MAX_PAGES - start);
-    const pages = await Promise.allSettled(Array.from({ length: n }, (_, k) => fetchPage(start + k, deadline)));
-    for (const p of pages) {
-      if (p.status === 'rejected') failed = p.reason;
-      else for (const e of p.value) if (e?.EventId) events.set(e.EventId, e);
+    const pages = await Promise.allSettled(Array.from({ length: n }, (_, k) => getPage(start + k, deadline)));
+    for (const [k, p] of pages.entries()) {
+      if (p.status === 'rejected') {
+        failed = p.reason;
+        prev = null;
+        continue;
+      }
+      const add = (list) => list.forEach((e) => e?.EventId && events.set(e.EventId, e));
+      const linked = (list) => !prev?.length || !list.length || list.some((e) => prev.some((x) => x.EventId === e.EventId));
+      let list = p.value;
+      add(list);
+      for (let t = 1; t <= 2 && !linked(list) && Date.now() < deadline; t++) {
+        const again = await getPage(start + k, deadline, PAGE - t).catch(() => null);
+        if (again) add((list = again));
+      }
+      gap ||= !linked(list);
+      prev = list;
     }
     caughtUp = [...events.keys()].some((id) => id <= lastId);
     start += n;
   }
   if (!events.size) throw failed ?? new Error('Albion no devolvió kills');
-  return { events: [...events.values()], complete: !failed };
+  return { events: [...events.values()], complete: !failed && !gap };
 }
 
 function dbKey() {

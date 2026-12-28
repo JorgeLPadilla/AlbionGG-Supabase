@@ -176,6 +176,7 @@ export const EVIDENCE_WINDOW = 2 * 3600e3;
 
 // Junta las kills limpias del dúo (`sightings`) con sus peleas con más gente:
 // - openWorld: ¿hay una señal clara reciente, o últimamente pelean más con metiches que solos los dos?
+// - exit: si es así, { time, fight } de la pelea que lo delató (sin fight: fueron varias con metiches).
 // - lastFight: su pelea con metiches más reciente, si iban los dos en grupo de 2 y con las armas de siempre.
 //   Vale como haberlos visto otra vez.
 // Un DPS + healer casi nunca lleva esas mismas armas a otro contenido: para ellos una pelea con metiches cuenta como
@@ -201,10 +202,9 @@ export function assessDuo(members, sightings, crowd) {
   const clean = [...sightings.map((s) => s.time), ...(healer ? together.map((f) => f.time) : [])];
   const last = Math.max(...clean, ...fights.map((f) => f.time));
 
-  const signals = fights.filter((f) => isSignal(f) && last - f.time <= EVIDENCE_WINDOW).map((f) => f.time);
-  if (signals.length) {
-    const lastSignal = Math.max(...signals);
-    if (sightings.filter((s) => s.time > lastSignal).length < CLEAN_KILLS) return { openWorld: true, lastFight };
+  const signal = fights.filter((f) => isSignal(f) && last - f.time <= EVIDENCE_WINDOW).reduce((a, f) => (!a || f.time > a.time ? f : a), null);
+  if (signal && sightings.filter((s) => s.time > signal.time).length < CLEAN_KILLS) {
+    return { openWorld: true, lastFight, exit: { time: signal.time, fight: signal } };
   }
 
   const against = fights.filter((f) => !isSignal(f) && !(healer && together.includes(f)));
@@ -216,7 +216,26 @@ export function assessDuo(members, sightings, crowd) {
   const openWorld =
     recent.length * OUTSIDER_WEIGHT >= MIN_EVIDENCE &&
     recent.reduce((n, f) => n + OUTSIDER_WEIGHT * decay(f.time), 0) > clean.reduce((n, t) => n + decay(t), 0);
-  return { openWorld, lastFight };
+  return { openWorld, lastFight, exit: openWorld ? { time: Math.max(...recent.map((f) => f.time)) } : undefined };
+}
+
+// Por qué se fue un dúo del radar, en pocas palabras. `deaths`: sus muertes, por si la señal fue una de ellas.
+export function exitReason({ capped, fight }, deaths = []) {
+  if (capped) return 'IP rebajado: Hellgate o Profundidades';
+  if (!fight) return 'Varias peleas con más gente';
+  if (fight.battle >= BIG_BATTLE) return `Batalla de ${fight.battle} jugadores`;
+  const size = fight.party > 2 ? fight.party : fight.size;
+  if (deaths.some((d) => d.event.EventId === fight.id)) return `Lo mató un grupo de ${size}`;
+  return `Pelea con un grupo de ${size}`;
+}
+
+// Muerte como las de Duo Mists: los mató un grupo de 2 o alguien solo, sin más gente en la pelea. Aunque antes anduvieran en
+// otro lado, esa caída sí interesa.
+export function isCleanDeath({ event: e, time }, crowd) {
+  if ((e.groupMemberCount ?? 1) > 2) return false;
+  const ids = new Set([e.Killer.Id, ...(e.GroupMembers ?? []).map((m) => m.Id)]);
+  if ((e.Participants ?? []).some((p) => !ids.has(p.Id))) return false;
+  return !(crowd.get(e.Victim.Id) ?? []).some((f) => isSignal(f) && Math.abs(f.time - time) <= SAME_FIGHT);
 }
 
 // ---- Dúos caídos ----

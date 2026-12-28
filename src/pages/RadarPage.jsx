@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Bookmark, Check, ChevronDown, Columns2, Eye, Pause, Play, RotateCcw, Rows3, Skull, SlidersHorizontal, Swords } from 'lucide-react';
+import { Bell, BellOff, Bookmark, Check, ChevronDown, Columns2, Eye, LogOut, Pause, Play, RotateCcw, Rows3, Skull, SlidersHorizontal, Swords } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -53,7 +53,7 @@ const gearLabel = (v) => GEAR_LEVELS.find((g) => g.value === v)?.label.split(' '
 
 export default function RadarPage() {
   const radar = useRadar();
-  const { filters, patchFilters, stats, now, list, counts, fallen, paused, setPaused, server, markShown, waiting } = radar;
+  const { filters, patchFilters, stats, now, list, counts, fallen, gone, paused, setPaused, server, markShown, waiting } = radar;
   const [view, setView] = useState('duos'); // solo en pantallas angostas, donde no caben las dos columnas
   const [single, setSingle] = useState(() => localStorage.getItem(LAYOUT_KEY) !== 'extended');
   const [recap, setRecap] = useState(null);
@@ -126,10 +126,10 @@ export default function RadarPage() {
 
         <div className="w-full lg:hidden">
           <Segmented
-            options={[{ id: 'duos', label: 'Dúos activos' }, { id: 'fallen', label: 'Dúos caídos' }]}
+            options={[{ id: 'duos', label: 'Activos' }, { id: 'gone', label: 'Se fueron' }, { id: 'fallen', label: 'Caídos' }]}
             value={view}
             onChange={setView}
-            counts={{ duos: list.length, fallen: fallen.length }}
+            counts={{ duos: list.length, gone: gone.length, fallen: fallen.length }}
           />
         </div>
       </div>
@@ -157,19 +157,34 @@ export default function RadarPage() {
         <section
           className={cn(
             'w-full shrink-0 flex-col border-border bg-card/40 lg:flex lg:w-[340px] lg:border-l',
-            view === 'fallen' ? 'flex' : 'hidden',
+            view === 'duos' ? 'hidden' : 'flex',
             quick.target && 'lg:hidden', // el perfil rápido ocupa su lugar
           )}
         >
           <h2
             className="hidden items-center gap-1.5 border-b border-border px-3 py-2 text-sm font-semibold lg:flex"
+            title="Dúos que estaban en el radar y se fueron a mundo abierto, Ávalon, ZvZ o Hellgate. Aquí sigues viendo si caen."
+          >
+            <LogOut className="h-4 w-4 text-amber-400" />
+            Se fueron del radar ({gone.length})
+            <span className="ml-auto text-[11px] font-normal text-muted-foreground">{period}</span>
+          </h2>
+          {/* Cada lista con su propio scroll: ninguna empuja a la otra fuera de la pantalla. */}
+          <div className={cn('space-y-1.5 overflow-y-auto p-2 lg:block', gone.length ? 'min-h-0 flex-1' : 'shrink-0', view === 'fallen' && 'hidden')}>
+            {gone.length === 0 && <p className="py-3 text-center text-xs text-muted-foreground">Ningún dúo que pase tus filtros se ha ido.</p>}
+            {gone.map((d) => (
+              <GoneCard key={d.key} duo={d} radar={radar} onKill={(event) => setRecap({ event, kind: 'death', focus: event.Victim.Id })} />
+            ))}
+          </div>
+          <h2
+            className="hidden border-t items-center gap-1.5 border-b border-border px-3 py-2 text-sm font-semibold lg:flex"
             title="Dúos que murieron hace poco. Tus rastreados salen siempre; los demás, según los filtros."
           >
             <Skull className="h-4 w-4 text-red-400" />
             Dúos caídos ({fallen.length})
             <span className="ml-auto text-[11px] font-normal text-muted-foreground">{period}</span>
           </h2>
-          <div className="flex-1 space-y-1.5 overflow-y-auto p-2">
+          <div className={cn('min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2 lg:block', view === 'gone' && 'hidden')}>
             {fallen.length === 0 && (
               <p className="py-6 text-center text-xs text-muted-foreground">Nadie que pase tus filtros ha caído todavía.</p>
             )}
@@ -436,6 +451,67 @@ function IconBtn({ className, ...props }) {
   );
 }
 
+// Dúo que se fue del radar: por qué, cuándo, con qué equipo y si ya cayó.
+function GoneCard({ duo, radar, onKill }) {
+  const quick = useQuickProfile();
+  const [showKillers, setShowKillers] = useState(false);
+  const { server, now } = radar;
+  const last = duo.deaths.length ? duo.deaths.reduce((a, b) => (b.time > a.time ? b : a)) : null;
+  const stop = (fn) => (e) => {
+    e.stopPropagation();
+    fn();
+  };
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      title="Ver el perfil rápido"
+      onClick={() => quick.open(server, duo.members)}
+      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && quick.open(server, duo.members)}
+      className={cn(
+        'cursor-pointer space-y-1 rounded-lg border bg-card p-2 transition-colors hover:border-primary/60 hover:bg-accent/40',
+        last ? 'border-red-500/40' : 'border-border',
+      )}
+    >
+      <div className="flex items-center gap-1.5 text-[11px]">
+        <span className={cn('h-2 w-2 shrink-0 rounded-full', STRIPE[duo.tags[0]] ?? 'bg-border')} />
+        <span className="shrink-0 font-semibold text-foreground">{timeAgo(duo.exit.time, now)}</span>
+        <span className="truncate text-amber-300" title={duo.reason}>· {duo.reason}</span>
+        {duo.tracked && <Eye className="ml-auto h-3 w-3 shrink-0 text-primary" aria-label="rastreado" />}
+      </div>
+      {duo.members.map((m) => (
+        <div key={m.Id} className="flex items-center gap-1.5">
+          {['MainHand', 'Armor', 'Mount'].map((slot) => (
+            <CaptionedSlot key={slot} equipment={m.Equipment} slot={slot} size={36} />
+          ))}
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-sm font-semibold">{m.Name}</span>
+            <span className="block text-[11px] text-muted-foreground">
+              {m.AverageItemPower > 0 && <>IP {Math.round(m.AverageItemPower)}</>}
+              {duo.deaths.some((d) => d.event.Victim.Id === m.Id) && <span className="text-red-400"> · murió</span>}
+            </span>
+          </span>
+        </div>
+      ))}
+      {last && (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex min-w-0 items-center gap-1 text-xs font-semibold text-red-400">
+              <Skull className="h-3 w-3 shrink-0" />
+              <span className="truncate">{duo.deaths.length === 2 ? 'Cayeron los dos' : `Cayó ${last.event.Victim.Name}`} {timeAgo(last.time, now)}</span>
+            </p>
+            <KillersToggle open={showKillers} className="shrink-0" onClick={stop(() => setShowKillers(!showKillers))} />
+          </div>
+          {showKillers && (
+            <Killers event={last.event} others={duo.deaths.map((d) => d.event)} max={3} stacked className="w-full flex-col gap-1.5" onClick={stop(() => onKill(last.event))} />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function FallenCard({ g, radar, onKill }) {
   const quick = useQuickProfile();
   const [showKillers, setShowKillers] = useState(false);
@@ -628,7 +704,7 @@ function FiltersMenu({ radar }) {
             </label>
           )}
 
-          <p className="border-t border-border pt-3 text-xs font-semibold uppercase tracking-wide text-red-400">Dúos caídos</p>
+          <p className="border-t border-border pt-3 text-xs font-semibold uppercase tracking-wide text-red-400">Caídos y los que se fueron</p>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Qué dúos">
               <select className={select} value={f.deathPreset} onChange={(e) => set({ deathPreset: e.target.value })}>

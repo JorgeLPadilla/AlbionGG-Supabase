@@ -13,8 +13,11 @@ import {
   buildFallen,
   crowdOf,
   duoFromEvent,
+  exitReason,
   fameOk,
+  bestGear,
   fetchWeaponNames,
+  isCleanDeath,
   matchesFallen,
   matchesFilters,
   pairKey,
@@ -36,8 +39,12 @@ const PENDING_MS = 5 * 60e3; // cuánto espera un dúo nuevo a que abras su pest
 const CACHE_MS = 60 * 1000; // cada cuánto se guarda la copia local
 const CATCHUP_MS = 4 * 60e3; // con una copia más nueva que esto basta pedir lo que falta
 
-const FILTER_KEY = 'albion-radar-filters-v3';
-const OLD_FILTER_KEY = 'albion-radar-filters-v2'; // de cuando se quitaban a los 30 minutos
+const FILTER_KEY = 'albion-radar-filters-v4';
+// Versiones anteriores y los valores iniciales que cambiaron desde entonces.
+const OLD_FILTERS = [
+  ['albion-radar-filters-v3', { deathGear: 9 }],
+  ['albion-radar-filters-v2', { deathGear: 9, maxAge: 30 }],
+];
 const AUTOSAVE_KEY = 'albion-radar-autosave';
 export const DEFAULT_FILTERS = {
   preset: 'all',
@@ -51,7 +58,7 @@ export const DEFAULT_FILTERS = {
   onlyConfirmed: false, // exige varias kills limpias
   hideCapped: true, // IP muy bajo para el equipo que llevan: Profundidades o Hellgate
   deathPreset: 'tagged',
-  deathGear: 9,
+  deathGear: 8, // para los caídos y para los que se fueron
   soundDuo: false,
   soundKind: 'healer', // qué dúos nuevos suenan y se iluminan: 'all', 'healer' u 'oneshot'
   soundDeath: false,
@@ -60,9 +67,10 @@ const loadFilters = () => {
   try {
     const saved = localStorage.getItem(FILTER_KEY);
     if (saved) return { ...DEFAULT_FILTERS, ...JSON.parse(saved) };
-    // Se conservan los filtros de antes, menos los 30 minutos, que eran el valor inicial.
-    const old = JSON.parse(localStorage.getItem(OLD_FILTER_KEY) ?? '{}');
-    if (old.maxAge === 30) delete old.maxAge;
+    // Se conservan los filtros de antes, menos los que seguían en un valor inicial que ya cambió.
+    const [key, changed] = OLD_FILTERS.find(([k]) => localStorage.getItem(k)) ?? [];
+    const old = key ? JSON.parse(localStorage.getItem(key)) : {};
+    for (const k in changed) if (old[k] === changed[k]) delete old[k];
     return { ...DEFAULT_FILTERS, ...old };
   } catch {
     return DEFAULT_FILTERS;
@@ -108,10 +116,12 @@ function viewDuo(d, f, crowd) {
     if (m.AverageItemPower > 0) return m;
     return d.sightings.flatMap((s) => s.members).find((x) => x.Id === m.Id && x.AverageItemPower > 0) ?? m;
   });
-  const { openWorld, lastFight } = assessDuo(members, ok, crowd);
+  const { openWorld, lastFight, exit } = assessDuo(members, ok, crowd);
+  // Su kill más nueva fue con el IP rebajado: están en Hellgate o Profundidades.
+  const capped = f.hideCapped && d.sightings.find((s) => s.capped && s.time > ok[0].time);
   // Una pelea con metiches y las mismas armas también dice que siguen activos.
   const crowdFight = lastFight?.time > ok[0].time ? lastFight : null;
-  return { ...ok[0], time: crowdFight?.time ?? ok[0].time, crowdFight, members, kills: ok.length, eventIds: ok.map((s) => s.event.EventId), openWorld, confirmed: ok.length >= CLEAN_KILLS };
+  return { ...ok[0], time: crowdFight?.time ?? ok[0].time, crowdFight, members, kills: ok.length, eventIds: ok.map((s) => s.event.EventId), openWorld, exit: capped ? { time: capped.time, capped: true } : exit, confirmed: ok.length >= CLEAN_KILLS };
 }
 
 // source: 'collector' (Supabase) o 'direct' (la API de Albion desde este navegador).
@@ -443,12 +453,16 @@ export function RadarProvider({ children }) {
 
   const isFresh = useCallback((eventId) => now - (live.current.get(eventId) ?? 0) < NEW_MS, [now]);
 
+  const everyDuo = useMemo(
+    () => [...duos.values()].map((d) => viewDuo(d, { hideLowFame: filters.hideLowFame, hideCapped: filters.hideCapped }, crowd)).filter(Boolean),
+    [duos, filters.hideLowFame, filters.hideCapped, crowd],
+  );
   const allViews = useMemo(() => {
     const min = filters.maxAge ? now - filters.maxAge * 60e3 : 0;
-    return [...duos.values()].map((d) => viewDuo(d, { hideLowFame: filters.hideLowFame, hideCapped: filters.hideCapped }, crowd)).filter((d) => d && d.time >= min);
-  }, [duos, filters.hideLowFame, filters.hideCapped, filters.maxAge, crowd, now]);
+    return everyDuo.filter((d) => d.time >= min);
+  }, [everyDuo, filters.maxAge, now]);
   const views = useMemo(
-    () => allViews.filter((d) => !(filters.hideOpen && d.openWorld) && !(filters.onlyConfirmed && !d.confirmed)),
+    () => allViews.filter((d) => !(filters.hideOpen && d.openWorld) && !d.exit?.capped && !(filters.onlyConfirmed && !d.confirmed)),
     [allViews, filters.hideOpen, filters.onlyConfirmed],
   );
   const openCount = useMemo(() => allViews.filter((d) => d.openWorld && matchesFilters(d, filters, names)).length, [allViews, filters, names]);
@@ -485,6 +499,20 @@ export function RadarProvider({ children }) {
     return { all: n('all'), healer: n('healer'), oneshot: n('oneshot') };
   }, [views, filters, names]);
 
+  // Los que estaban en el radar y se fueron a otro contenido. Usan los mismos filtros que los caídos.
+  const gone = useMemo(
+    () =>
+      everyDuo
+        .filter((d) => d.exit && (d.exit.capped || filters.hideOpen) && now - d.exit.time < windowMs(filters.maxAge) && !d.members.some((m) => m.Id === myId))
+        .map((d) => {
+          const deaths = d.members.map((m) => lastDeath.get(m.Id)).filter((x) => x && x.time >= d.exit.time);
+          return { ...d, deaths, reason: exitReason(d.exit, deaths), gear: bestGear(d.members), tracked: d.members.some((m) => tracked.has(`${server}/${m.Id}`)) };
+        })
+        .filter((d) => matchesFallen(d, filters))
+        .sort((a, b) => b.exit.time - a.exit.time),
+    [everyDuo, filters, lastDeath, myId, now, server, tracked],
+  );
+
   const allFallen = useMemo(
     () => buildFallen(deaths, partners, (id) => tracked.has(`${server}/${id}`)),
     [deaths, partners, tracked, server],
@@ -492,10 +520,13 @@ export function RadarProvider({ children }) {
   const fallen = useMemo(
     () => allFallen.filter((g) => {
       if (!filters.hideOpen || g.tracked || g.members.length < 2) return true;
-      const seenClean = duos.get(pairKey(g.members[0].Id, g.members[1].Id))?.sightings ?? [];
+      if ([...g.fallen.values()].some((d) => isCleanDeath(d, crowd))) return true;
+      const key = pairKey(g.members[0].Id, g.members[1].Id);
+      if (gone.some((d) => d.key === key)) return true;
+      const seenClean = duos.get(key)?.sightings ?? [];
       return !assessDuo(g.members, seenClean.filter((s) => validSighting(s, filters)), crowd).openWorld;
     }).filter((g) => now - g.time < windowMs(filters.maxAge) && matchesFallen(g, filters)),
-    [allFallen, filters, duos, crowd, now],
+    [allFallen, filters, duos, crowd, gone, now],
   );
 
   // Avisos con sonido, una vez por evento y solo de lo que llega en vivo.
@@ -569,7 +600,7 @@ export function RadarProvider({ children }) {
 
   const value = {
     start, server, setServer, filters, patchFilters, autoSave, setAutoSave, paused, setPaused, names, stats, savedCount, now, myId,
-    list, counts, openCount, fallen, isFresh, isNewDuo, markShown, dismissNew, waiting, isTracked, trackPlayers, saveDuo,
+    list, counts, openCount, fallen, gone, isFresh, isNewDuo, markShown, dismissNew, waiting, isTracked, trackPlayers, saveDuo,
   };
   return <RadarContext.Provider value={value}>{children}</RadarContext.Provider>;
 }
