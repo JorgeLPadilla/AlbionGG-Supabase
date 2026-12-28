@@ -36,7 +36,8 @@ const PENDING_MS = 5 * 60e3; // cuánto espera un dúo nuevo a que abras su pest
 const CACHE_MS = 60 * 1000; // cada cuánto se guarda la copia local
 const CATCHUP_MS = 4 * 60e3; // con una copia más nueva que esto basta pedir lo que falta
 
-const FILTER_KEY = 'albion-radar-filters-v2';
+const FILTER_KEY = 'albion-radar-filters-v3';
+const OLD_FILTER_KEY = 'albion-radar-filters-v2'; // de cuando se quitaban a los 30 minutos
 const AUTOSAVE_KEY = 'albion-radar-autosave';
 export const DEFAULT_FILTERS = {
   preset: 'all',
@@ -44,7 +45,7 @@ export const DEFAULT_FILTERS = {
   weapon2: '',
   minIp: 1300, // en Hellgate 2v2 el IP sale rebajado: así se quedan fuera
   minGear: 0,
-  maxAge: 30, // minutos desde su última kill; 0 = todo lo guardado
+  maxAge: 120, // minutos desde su última kill; 0 = todo lo guardado
   hideLowFame: true,
   hideOpen: true, // pelean en grupos de 3 o más, en batallas grandes o casi siempre con más gente: no están en Duo Mists
   onlyConfirmed: false, // exige varias kills limpias
@@ -57,7 +58,12 @@ export const DEFAULT_FILTERS = {
 };
 const loadFilters = () => {
   try {
-    return { ...DEFAULT_FILTERS, ...JSON.parse(localStorage.getItem(FILTER_KEY) ?? '{}') };
+    const saved = localStorage.getItem(FILTER_KEY);
+    if (saved) return { ...DEFAULT_FILTERS, ...JSON.parse(saved) };
+    // Se conservan los filtros de antes, menos los 30 minutos, que eran el valor inicial.
+    const old = JSON.parse(localStorage.getItem(OLD_FILTER_KEY) ?? '{}');
+    if (old.maxAge === 30) delete old.maxAge;
+    return { ...DEFAULT_FILTERS, ...old };
   } catch {
     return DEFAULT_FILTERS;
   }
