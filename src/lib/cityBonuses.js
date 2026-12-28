@@ -11,7 +11,7 @@ export const isRest = (city) => city.endsWith('Rest');
 const LABELS = {
   sword: ['Espadas'], axe: ['Hachas'], mace: ['Mazas'], hammer: ['Martillos'], crossbow: ['Ballestas'],
   knuckles: ['Guantes de guerra', 'puños nudilleras'], bow: ['Arcos'], spear: ['Lanzas'], dagger: ['Dagas'],
-  quarterstaff: ['Varas', 'bastones quarterstaff'], shapeshifterstaff: ['Bastones de cambiaformas', 'shapeshifter transformacion'],
+  quarterstaff: ['Varas', 'bastones quarterstaff'], shapeshifterstaff: ['Bastones cambiaformas', 'shapeshifter transformacion'],
   naturestaff: ['Bastones de naturaleza', 'natural'], firestaff: ['Bastones de fuego', 'igneo'],
   froststaff: ['Bastones de hielo', 'escarcha'], arcanestaff: ['Bastones arcanos'],
   holystaff: ['Bastones sagrados', 'healer'], cursestaff: ['Bastones malditos'],
