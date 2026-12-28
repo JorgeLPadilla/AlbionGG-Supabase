@@ -142,8 +142,37 @@ export function crowdRows(events) {
       const weapon = type ? type.replace(/^T\d_/, '').split('@')[0] : null;
       rows.push({ player_id, event_id: e.EventId, at: e.TimeStamp, size, outsiders, weapon });
     }
+    // A quien mató un grupo de 3 o más tampoco estaba en Duo Mists.
+    if (size > 2) rows.push({ player_id: e.Victim.Id, event_id: e.EventId, at: e.TimeStamp, size, outsiders, weapon: null });
   }
   return rows;
+}
+
+// Jugadores de cada batalla, con los segundos de la última vez que salió cada uno, y su grupo más grande.
+export function battleRows(events) {
+  const out = new Map();
+  for (const e of events) {
+    if (!e.BattleId) continue;
+    const b = out.get(e.BattleId) ?? { battle_id: e.BattleId, at: e.TimeStamp, players: {}, party: 1 };
+    if (e.TimeStamp > b.at) b.at = e.TimeStamp;
+    b.party = Math.max(b.party, e.groupMemberCount ?? 1);
+    const at = Math.floor(time(e) / 1000);
+    for (const p of [e.Killer, e.Victim, ...(e.Participants ?? []), ...(e.GroupMembers ?? [])]) b.players[p.Id] = Math.max(b.players[p.Id] ?? 0, at);
+    out.set(e.BattleId, b);
+  }
+  return [...out.values()];
+}
+
+// Quiénes iban en un grupo de 3 o más, y cuándo se les vio así por última vez.
+export function partyRows(events) {
+  const out = new Map();
+  for (const e of events) {
+    if (!(e.groupMemberCount > 2)) continue;
+    for (const { Id } of [e.Killer, ...(e.GroupMembers ?? [])]) {
+      if (!(out.get(Id)?.at >= e.TimeStamp)) out.set(Id, { player_id: Id, at: e.TimeStamp, size: e.groupMemberCount });
+    }
+  }
+  return [...out.values()];
 }
 
 // ---- Red ----
@@ -222,8 +251,9 @@ Deno.serve(async () => {
     // Lo visto en esta misma lectura cuenta si es más nuevo que lo guardado.
     for (const [id, p] of partners) if (!known[id] || known[id].at < p.at) known[id] = p;
 
-    // Si falta la migración radar_crowd, el resto del radar sigue funcionando.
+    // Si falta la migración radar_crowd o radar_battles, el resto del radar sigue funcionando.
     await rpc('collector_crowd', { p_server, p_rows: crowdRows(events) }).catch((e) => console.error(e));
+    await rpc('collector_battles', { p_server, p_rows: battleRows(events), p_parties: partyRows(events) }).catch((e) => console.error(e));
 
     const rows = pick(events, known, new Set(tracked));
     const saved = await rpc('collector_save', {

@@ -105,8 +105,9 @@ export const isCapped = (m) => m.AverageItemPower > 0 && m.AverageItemPower < ge
 
 // ---- Mundo abierto ----
 
-// Pelea con más gente que el dúo: { id, time, size (su grupo), outsiders (ajenos al grupo), weapon (la suya) }.
-// Devuelve [idDelJugador, pelea] de cada uno; vacío = pelea limpia o en solitario.
+// Señales de que un jugador no está en Duo Mists. Pelea con más gente que el dúo: { id, time, size (su grupo), outsiders (ajenos al grupo), weapon (la suya) }.
+// Devuelve [idDelJugador, pelea] de cada uno; vacío = pelea limpia o en solitario. Si el grupo era de 3 o más,
+// también cuenta para la víctima.
 export function crowdOf(e) {
   const size = e.groupMemberCount ?? 1;
   if (size < 2) return [];
@@ -115,26 +116,70 @@ export function crowdOf(e) {
   const outsiders = (e.Participants ?? []).filter((p) => !ids.has(p.Id)).length;
   if (size === 2 && !outsiders) return [];
   const all = [...(e.Participants ?? []), ...group];
-  return [...ids].map((id) => {
+  const rows = [...ids].map((id) => {
     const weapon = weaponBase(weaponOf(all.find((p) => p.Id === id && weaponOf(p))));
     return [id, { id: e.EventId, time: eventTime(e), size, outsiders, weapon }];
   });
+  if (size > 2) rows.push([e.Victim.Id, { id: e.EventId, time: eventTime(e), size, outsiders, weapon: null }]);
+  return rows;
 }
 
-// En Duo Mists no se puede ir en grupo de 3 o más, así que eso pesa más que una kill limpia. Un metiche en la
-// pelea pesa poco: le pasa a cualquiera, y solo cuenta si se repite.
-const GROUP_WEIGHT = 1.5;
+// Batallas grandes: Albion agrupa con BattleId las kills de una misma pelea. En Duo Mists se han visto hasta 9.
+export const BIG_BATTLE = 10;
+export const battleFight = (id, time, battle, party = 1) => ({ id: `b${id}`, time, battle, party });
+
+// Sin el recolector se van juntando aquí, con las mismas reglas que collector_battles():
+// - battles: BattleId -> { players: Map(jugador -> última vez), party: el grupo más grande que se vio en ella }
+// - parties: jugador -> { time, size } de la última vez que iba en un grupo de 3 o más
+export const newBattles = () => ({ battles: new Map(), parties: new Map() });
+const SAME_PARTY = 20 * 60e3; // cuánto se supone que alguien sigue en el grupo en el que se le vio
+export function battlesOf(events, { battles, parties }) {
+  const touched = new Set();
+  const grouped = new Set();
+  for (const e of events) {
+    if (e.groupMemberCount > 2) {
+      for (const { Id } of [e.Killer, ...(e.GroupMembers ?? [])]) {
+        grouped.add(Id);
+        if (!(parties.get(Id)?.time >= eventTime(e))) parties.set(Id, { time: eventTime(e), size: e.groupMemberCount });
+      }
+    }
+    if (!e.BattleId) continue; // las kills del recolector no lo traen: él ya lleva la cuenta
+    const b = battles.get(e.BattleId) ?? { players: new Map(), party: 1 };
+    const { players } = b;
+    b.party = Math.max(b.party, e.groupMemberCount ?? 1);
+    for (const p of [e.Killer, e.Victim, ...(e.Participants ?? []), ...(e.GroupMembers ?? [])]) {
+      players.set(p.Id, Math.max(players.get(p.Id) ?? 0, eventTime(e)));
+    }
+    battles.set(e.BattleId, b);
+    touched.add(e.BattleId);
+  }
+  for (const [id, b] of battles) if ([...b.players.keys()].some((p) => grouped.has(p))) touched.add(id);
+  return [...touched].flatMap((id) => {
+    const b = battles.get(id);
+    for (const [p, time] of b.players) {
+      const seen = parties.get(p);
+      if (seen && Math.abs(seen.time - time) <= SAME_PARTY) b.party = Math.max(b.party, seen.size);
+    }
+    if (b.players.size < BIG_BATTLE && b.party < 3) return [];
+    return [...b.players].map(([p, time]) => [p, battleFight(id, time, b.players.size, b.party)]);
+  });
+}
+
+// En Duo Mists nadie va en grupo de 3 o más (en Ávalon son hasta 7) ni hay batallas grandes: una sola señal de esas basta, hasta que
+// el dúo vuelva a matar solo. Un metiche en la pelea pesa poco: le pasa a cualquiera, y solo cuenta si se repite.
+const isSignal = (f) => f.battle >= BIG_BATTLE || f.party > 2 || f.size > 2;
+export const CLEAN_KILLS = 2; // kills limpias para dar por bueno a un dúo
 const OUTSIDER_WEIGHT = 0.5;
-const MIN_EVIDENCE = 1.5; // una pelea en grupo, o tres con metiches
+const MIN_EVIDENCE = 1.5; // tres peleas con metiches
 const HALF_LIFE = 30 * 60e3; // lo reciente manda: si cambian de contenido, se nota pronto
 export const EVIDENCE_WINDOW = 2 * 3600e3;
 
 // Junta las kills limpias del dúo (`sightings`) con sus peleas con más gente:
-// - openWorld: ¿últimamente pelean más con gente que solos los dos?
+// - openWorld: ¿hay una señal clara reciente, o últimamente pelean más con metiches que solos los dos?
 // - lastFight: su pelea con metiches más reciente, si iban los dos en grupo de 2 y con las armas de siempre.
 //   Vale como haberlos visto otra vez.
-// Un DPS + healer casi nunca lleva esas mismas armas a otro contenido: para ellos una pelea así cuenta como de
-// Duo Mists, y basta con que la última haya sido de los dos solos en grupo para no darlos por idos.
+// Un DPS + healer casi nunca lleva esas mismas armas a otro contenido: para ellos una pelea con metiches cuenta como
+// de Duo Mists, y basta con que la última haya sido de los dos solos en grupo para no darlos por idos.
 export function assessDuo(members, sightings, crowd) {
   const lists = members.map((m) => new Map((crowd.get(m.Id) ?? []).map((f) => [f.id, f])));
   const usual = members.map(
@@ -154,17 +199,23 @@ export function assessDuo(members, sightings, crowd) {
 
   const healer = duoTags(members).includes('healer');
   const clean = [...sightings.map((s) => s.time), ...(healer ? together.map((f) => f.time) : [])];
-  const against = healer ? fights.filter((f) => !together.includes(f)) : fights;
+  const last = Math.max(...clean, ...fights.map((f) => f.time));
+
+  const signals = fights.filter((f) => isSignal(f) && last - f.time <= EVIDENCE_WINDOW).map((f) => f.time);
+  if (signals.length) {
+    const lastSignal = Math.max(...signals);
+    if (sightings.filter((s) => s.time > lastSignal).length < CLEAN_KILLS) return { openWorld: true, lastFight };
+  }
+
+  const against = fights.filter((f) => !isSignal(f) && !(healer && together.includes(f)));
   if (healer && Math.max(0, ...clean) > Math.max(0, ...against.map((f) => f.time))) {
     return { openWorld: false, lastFight };
   }
-  const last = Math.max(...clean, ...fights.map((f) => f.time));
   const recent = against.filter((f) => last - f.time <= EVIDENCE_WINDOW);
-  const weight = (f) => (f.size > 2 ? GROUP_WEIGHT : OUTSIDER_WEIGHT);
   const decay = (t) => 0.5 ** ((last - t) / HALF_LIFE);
   const openWorld =
-    recent.reduce((n, f) => n + weight(f), 0) >= MIN_EVIDENCE &&
-    recent.reduce((n, f) => n + weight(f) * decay(f.time), 0) > clean.reduce((n, t) => n + decay(t), 0);
+    recent.length * OUTSIDER_WEIGHT >= MIN_EVIDENCE &&
+    recent.reduce((n, f) => n + OUTSIDER_WEIGHT * decay(f.time), 0) > clean.reduce((n, t) => n + decay(t), 0);
   return { openWorld, lastFight };
 }
 

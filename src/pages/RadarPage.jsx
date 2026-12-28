@@ -248,7 +248,15 @@ function DuoRow({ duo, radar, onKill, onDeath, wide }) {
           </span>
         )}
         {duo.openWorld && (
-          <span className="mt-0.5 rounded bg-red-500/20 px-1 text-[9px] font-semibold text-red-300" title="Últimamente matan en grupo de 3 o más, o casi siempre con más gente">ABIERTO</span>
+          <span className="mt-0.5 rounded bg-red-500/20 px-1 text-[9px] font-semibold text-red-300" title="En las últimas 2 horas mataron o murieron ante un grupo de 3 o más, pelearon donde alguien iba en grupo de 3 o más (Ávalon) o en una batalla de 10 o más, o pelean casi siempre con más gente">ABIERTO</span>
+        )}
+        {!duo.openWorld && !duo.confirmed && (
+          <span
+            className="mt-0.5 rounded bg-amber-500/15 px-1 text-center text-[9px] font-semibold leading-tight text-amber-300"
+            title="Solo se le ha visto una kill de los dos solos: todavía no hay pruebas suficientes de que esté en Duo Mists"
+          >
+            SIN CONFIRMAR
+          </span>
         )}
         {glow && <span className="mt-0.5 rounded bg-foreground px-1 text-[10px] font-bold text-background">NUEVO</span>}
       </div>
@@ -609,7 +617,8 @@ function FiltersMenu({ radar }) {
           </div>
           <datalist id="radar-weapons">{weapons.map((w) => <option key={w} value={w} />)}</datalist>
           {check('hideLowFame', 'Ocultar kills sin fama o con muy poca')}
-          {check('hideOpen', `Ocultar los que gankean en mundo abierto${radar.openCount ? ` (${radar.openCount})` : ''}`)}
+          {check('hideOpen', `Ocultar los de mundo abierto, Ávalon y ZvZ${radar.openCount ? ` (${radar.openCount})` : ''}`)}
+          {check('onlyConfirmed', 'Solo confirmados (2 kills o más de los dos solos)')}
           {check('hideCapped', 'Ocultar IP rebajado (Profundidades, Hellgate)')}
           {user && (
             <label className="flex items-center gap-2 text-sm text-muted-foreground">

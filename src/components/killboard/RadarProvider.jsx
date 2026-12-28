@@ -6,7 +6,10 @@ import { addTracked, eventTime, fetchFeed, fetchTracked, lastServer, rememberSer
 import {
   EVIDENCE_WINDOW,
   MAX_KILLER_GROUP,
+  CLEAN_KILLS,
   assessDuo,
+  battlesOf,
+  newBattles,
   buildFallen,
   crowdOf,
   duoFromEvent,
@@ -43,7 +46,8 @@ export const DEFAULT_FILTERS = {
   minGear: 0,
   maxAge: 30, // minutos desde su última kill; 0 = todo lo guardado
   hideLowFame: true,
-  hideOpen: true, // últimamente matan en grupo o con mucha gente: no están en Duo Mists
+  hideOpen: true, // pelean en grupos de 3 o más, en batallas grandes o casi siempre con más gente: no están en Duo Mists
+  onlyConfirmed: false, // exige varias kills limpias
   hideCapped: true, // IP muy bajo para el equipo que llevan: Profundidades o Hellgate
   deathPreset: 'tagged',
   deathGear: 9,
@@ -101,7 +105,7 @@ function viewDuo(d, f, crowd) {
   const { openWorld, lastFight } = assessDuo(members, ok, crowd);
   // Una pelea con metiches y las mismas armas también dice que siguen activos.
   const crowdFight = lastFight?.time > ok[0].time ? lastFight : null;
-  return { ...ok[0], time: crowdFight?.time ?? ok[0].time, crowdFight, members, kills: ok.length, eventIds: ok.map((s) => s.event.EventId), openWorld };
+  return { ...ok[0], time: crowdFight?.time ?? ok[0].time, crowdFight, members, kills: ok.length, eventIds: ok.map((s) => s.event.EventId), openWorld, confirmed: ok.length >= CLEAN_KILLS };
 }
 
 // source: 'collector' (Supabase) o 'direct' (la API de Albion desde este navegador).
@@ -137,6 +141,7 @@ export function RadarProvider({ children }) {
 
   const seen = useRef(new Set());
   const live = useRef(new Map()); // EventId -> cuándo llegó (solo lo que llega después de la carga inicial)
+  const battles = useRef(newBattles()); // batallas y grupos vistos, cuando se lee Albion directo
   const beeped = useRef(new Set());
   const shown = useRef(new Map()); // dúo nuevo -> cuándo se vio en pantalla por primera vez
   const run = useRef(0); // cambia con el servidor, para descartar respuestas viejas
@@ -202,7 +207,7 @@ export function RadarProvider({ children }) {
     }
 
     const fights = new Map();
-    for (const [id, fight] of fresh.flatMap(crowdOf)) fights.set(id, [...(fights.get(id) ?? []), fight]);
+    for (const [id, fight] of [...fresh.flatMap(crowdOf), ...battlesOf(fresh, battles.current)]) fights.set(id, [...(fights.get(id) ?? []), fight]);
     addCrowd(fights);
 
     const sightings = fresh.map(duoFromEvent).filter(Boolean);
@@ -260,13 +265,14 @@ export function RadarProvider({ children }) {
     setStats((s) => ({ ...s, events: s.events + fresh.length, newest: Math.max(s.newest ?? 0, newest) }));
 
     const { filters: f, autoSave: save, names: n, server: srv, myId: me } = opts.current;
-    const open = (s) => {
+    const passes = (s) => {
       const known = latest.current.duos.get(s.key)?.sightings ?? [];
       const clean = new Map([...known, ...sightings.filter((x) => x.key === s.key)].filter((x) => validSighting(x, f)).map((x) => [x.event.EventId, x]));
-      return assessDuo(s.members, [...clean.values()], latest.current.crowd).openWorld;
+      if (f.onlyConfirmed && clean.size < CLEAN_KILLS) return false;
+      return !(f.hideOpen && assessDuo(s.members, [...clean.values()], latest.current.crowd).openWorld);
     };
     const toSave = save
-      ? sightings.filter((s) => s.tags.length && !s.members.some((m) => m.Id === me) && validSighting(s, f) && matchesFilters(s, f, n) && !(f.hideOpen && open(s))).sort((a, b) => a.time - b.time)
+      ? sightings.filter((s) => s.tags.length && !s.members.some((m) => m.Id === me) && validSighting(s, f) && matchesFilters(s, f, n) && passes(s)).sort((a, b) => a.time - b.time)
       : [];
     if (toSave.length) {
       try {
@@ -363,6 +369,7 @@ export function RadarProvider({ children }) {
     seen.current = new Set();
     live.current = new Map();
     shown.current = new Map();
+    battles.current = newBattles();
     setDuos(new Map());
     setDeaths([]);
     setPartners(new Map());
@@ -434,7 +441,10 @@ export function RadarProvider({ children }) {
     const min = filters.maxAge ? now - filters.maxAge * 60e3 : 0;
     return [...duos.values()].map((d) => viewDuo(d, { hideLowFame: filters.hideLowFame, hideCapped: filters.hideCapped }, crowd)).filter((d) => d && d.time >= min);
   }, [duos, filters.hideLowFame, filters.hideCapped, filters.maxAge, crowd, now]);
-  const views = useMemo(() => (filters.hideOpen ? allViews.filter((d) => !d.openWorld) : allViews), [allViews, filters.hideOpen]);
+  const views = useMemo(
+    () => allViews.filter((d) => !(filters.hideOpen && d.openWorld) && !(filters.onlyConfirmed && !d.confirmed)),
+    [allViews, filters.hideOpen, filters.onlyConfirmed],
+  );
   const openCount = useMemo(() => allViews.filter((d) => d.openWorld && matchesFilters(d, filters, names)).length, [allViews, filters, names]);
 
   // Última muerte de cada jugador, para marcar en la lista a los dúos que ya cayeron.
@@ -456,7 +466,9 @@ export function RadarProvider({ children }) {
           const arrivals = d.eventIds.map((id) => live.current.get(id));
           const mine = !!myId && d.members.some((m) => m.Id === myId); // tu propio dúo no es novedad
           const isNew = !mine && !deaths.length && arrivals.every(Boolean) && (filters.soundKind === 'all' || d.tags.includes(filters.soundKind));
-          return { ...d, deaths, mine, newAt: isNew ? Math.min(...arrivals) : null };
+          // Con "Solo confirmados" es novedad cuando llega la kill que lo confirma.
+          const at = isNew && [...arrivals].sort((a, b) => a - b)[filters.onlyConfirmed ? CLEAN_KILLS - 1 : 0];
+          return { ...d, deaths, mine, newAt: at || null };
         }),
     [views, filters, names, lastDeath, myId],
   );
