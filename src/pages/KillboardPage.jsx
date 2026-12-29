@@ -86,7 +86,7 @@ function fameStats(player) {
 export default function KillboardPage() {
   const { server: routeServer, playerId } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { loading: charLoading, character, setCharacter } = useMyCharacter();
   const [server, setServer] = useState(() => (isServer(routeServer) ? routeServer : lastServer()));
 
@@ -98,7 +98,7 @@ export default function KillboardPage() {
 
   // Sin jugador en la URL: abre tu personaje si lo tienes configurado.
   if (!playerId) {
-    if (charLoading) {
+    if (authLoading || charLoading) {
       return (
         <div className="flex justify-center py-24">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -372,12 +372,12 @@ function PlayerView({ server, playerId, character, setCharacter }) {
         {shown.map((e) => (
           <EventCard key={`${e.kind}-${e.EventId}`} event={e} server={server} focusId={player.Id} now={now} />
         ))}
-        {filter === 'assist' && assistsLoading && (
+        {assistsLoading && (filter === 'assist' || shown.length === 0) && filter !== 'kill' && filter !== 'death' && (
           <div className="flex justify-center py-6">
             <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
           </div>
         )}
-        {events && shown.length === 0 && !(filter === 'assist' && assistsLoading) && (
+        {events && shown.length === 0 && !(assistsLoading && (filter === 'assist' || filter === 'all')) && (
           <p className="text-sm text-muted-foreground py-6 text-center">Sin eventos recientes.</p>
         )}
       </div>

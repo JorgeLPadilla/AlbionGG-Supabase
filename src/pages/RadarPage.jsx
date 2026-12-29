@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Bookmark, Check, ChevronDown, Columns2, Eye, LogOut, Pause, Play, RotateCcw, Rows3, Skull, SlidersHorizontal, Swords } from 'lucide-react';
+import { Bell, BellOff, Bookmark, Check, ChevronDown, Columns2, Eye, Loader2, LogOut, Pause, Play, RotateCcw, Rows3, Skull, SlidersHorizontal, Swords } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -55,7 +55,7 @@ const gearLabel = (v) => GEAR_LEVELS.find((g) => g.value === v)?.label.split(' '
 
 export default function RadarPage() {
   const radar = useRadar();
-  const { filters, patchFilters, stats, now, list, counts, fallen, gone, paused, setPaused, server, markShown, waiting } = radar;
+  const { filters, patchFilters, stats, loading, now, list, counts, fallen, gone, paused, setPaused, server, markShown, waiting } = radar;
   const [view, setView] = useState('duos'); // solo en pantallas angostas, donde no caben las dos columnas
   const [single, setSingle] = useState(() => localStorage.getItem(LAYOUT_KEY) !== 'extended');
   const [recap, setRecap] = useState(null);
@@ -70,13 +70,16 @@ export default function RadarPage() {
     document.addEventListener('visibilitychange', mark);
     return () => document.removeEventListener('visibilitychange', mark);
   }, [list, limit, markShown]);
+  const failed = !stats.lastPoll; // terminó la carga y nunca hubo respuesta
+  // Mientras carga, una lista vacía no significa que no haya nadie.
+  const count = (items) => ((loading || failed) && !items.length ? undefined : items.length);
   const soundOn = filters.soundDuo || filters.soundDeath;
 
   return (
     <div className="flex h-full flex-col">
       {/* Todo en una sola línea: los filtros se abren solo cuando hacen falta. */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card/80 px-3 py-1.5">
-        <Segmented options={SHORT_PRESETS} value={filters.preset} onChange={(preset) => patchFilters({ preset })} counts={counts} news={waiting} />
+        <Segmented options={SHORT_PRESETS} value={filters.preset} onChange={(preset) => patchFilters({ preset })} counts={(loading || failed) && !counts.all ? undefined : counts} news={waiting} />
         <FiltersMenu radar={radar} />
         <ActiveChips filters={filters} patch={patchFilters} />
 
@@ -88,9 +91,13 @@ export default function RadarPage() {
               className="flex items-center gap-1.5"
               title={`${stats.source === 'collector' ? `${formatNumber(stats.events)} kills del historial compartido.` : `${formatNumber(stats.events)} kills leídas desde este navegador (el recolector no está activo).`} "Retraso" es la antigüedad de la kill más nueva que publicó la API de Albion.`}
             >
-              <span className={cn('h-2 w-2 rounded-full', paused ? 'bg-muted-foreground' : 'bg-emerald-400 animate-pulse')} />
-              {paused ? 'En pausa' : stats.lastPoll ? timeAgo(stats.lastPoll, now) : 'Cargando…'}
-              {stats.newest && <span className="hidden md:inline">· retraso de la API {shortTime(minutes(stats.newest, now))}</span>}
+              {loading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+              ) : (
+                <span className={cn('h-2 w-2 rounded-full', paused ? 'bg-muted-foreground' : 'bg-emerald-400 animate-pulse')} />
+              )}
+              {loading ? (stats.lastPoll ? 'Actualizando…' : 'Cargando…') : paused ? 'En pausa' : stats.lastPoll ? timeAgo(stats.lastPoll, now) : 'Reintentando…'}
+              {!loading && stats.newest && <span className="hidden md:inline">· retraso de la API {shortTime(minutes(stats.newest, now))}</span>}
             </span>
           )}
           <Button
@@ -131,16 +138,18 @@ export default function RadarPage() {
             options={[{ id: 'duos', label: 'Activos' }, { id: 'gone', label: 'Se fueron' }, { id: 'fallen', label: 'Caídos' }]}
             value={view}
             onChange={setView}
-            counts={{ duos: list.length, gone: gone.length, fallen: fallen.length }}
+            counts={{ duos: count(list), gone: count(gone), fallen: count(fallen) }}
           />
         </div>
       </div>
 
       <div className="flex min-h-0 flex-1">
         <section className={cn('min-w-0 flex-1 overflow-y-auto p-2', single && '@container/list', view !== 'duos' && 'hidden lg:block')}>
-          {list.length === 0 ? (
+          {list.length === 0 && loading ? (
+            <Searching label="Buscando dúos recientes…" rows={6} tall />
+          ) : list.length === 0 ? (
             <p className="py-12 text-center text-sm text-muted-foreground">
-              {stats.lastPoll ? 'Ningún dúo con estos filtros todavía. El radar sigue escuchando…' : 'Cargando kills recientes…'}
+              {failed ? 'No se pudo cargar el radar. Se vuelve a intentar solo en unos segundos.' : 'Ningún dúo con estos filtros todavía. El radar sigue escuchando…'}
             </p>
           ) : (
             <div className={cn('grid gap-1.5', !single && '[grid-template-columns:repeat(auto-fill,minmax(min(100%,max(600px,40%)),1fr))]')}>
@@ -168,12 +177,13 @@ export default function RadarPage() {
             title="Dúos que estaban en el radar y se fueron a mundo abierto, Ávalon, ZvZ o Hellgate. Aquí sigues viendo si caen."
           >
             <LogOut className="h-4 w-4 text-amber-400" />
-            Se fueron del radar ({gone.length})
+            Se fueron del radar{count(gone) != null && ` (${gone.length})`}
             <span className="ml-auto text-[11px] font-normal text-muted-foreground">{period}</span>
           </h2>
           {/* Cada lista con su propio scroll: ninguna empuja a la otra fuera de la pantalla. */}
           <div className={cn('space-y-1.5 overflow-y-auto p-2 lg:block', gone.length ? 'min-h-0 flex-1' : 'shrink-0', view === 'fallen' && 'hidden')}>
-            {gone.length === 0 && <p className="py-3 text-center text-xs text-muted-foreground">Ningún dúo que pase tus filtros se ha ido.</p>}
+            {gone.length === 0 && loading && <Searching label="Buscando quién se fue…" rows={2} />}
+            {gone.length === 0 && !loading && !failed && <p className="py-3 text-center text-xs text-muted-foreground">Ningún dúo que pase tus filtros se ha ido.</p>}
             {gone.map((d) => (
               <GoneCard key={d.key} duo={d} radar={radar} onKill={(event) => setRecap({ event, kind: 'death', focus: event.Victim.Id })} />
             ))}
@@ -183,11 +193,12 @@ export default function RadarPage() {
             title="Dúos que murieron hace poco. Tus rastreados salen siempre; los demás, según los filtros."
           >
             <Skull className="h-4 w-4 text-red-400" />
-            Dúos caídos ({fallen.length})
+            Dúos caídos{count(fallen) != null && ` (${fallen.length})`}
             <span className="ml-auto text-[11px] font-normal text-muted-foreground">{period}</span>
           </h2>
           <div className={cn('min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2 lg:block', view === 'gone' && 'hidden')}>
-            {fallen.length === 0 && (
+            {fallen.length === 0 && loading && <Searching label="Buscando caídos…" rows={3} />}
+            {fallen.length === 0 && !loading && !failed && (
               <p className="py-6 text-center text-xs text-muted-foreground">Nadie que pase tus filtros ha caído todavía.</p>
             )}
             {fallen.map((g) => (
@@ -209,6 +220,52 @@ export default function RadarPage() {
           onOpenChange={(o) => !o && setRecap(null)}
         />
       )}
+    </div>
+  );
+}
+
+// Cuenta regresiva de un dúo que murió y se va a quitar de la lista.
+function LeavingIn({ at }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <span
+      className="rounded bg-red-500/20 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-red-200"
+      title='Tienes activo "Ocultar a los que murieron". Si vuelven a matar, regresan a la lista.'
+    >
+      Se quita en {Math.max(0, Math.ceil((at - now) / 1000))} s
+    </span>
+  );
+}
+
+// Mientras carga: tarjetas vacías con la forma de las de verdad.
+function Searching({ label, rows, tall }) {
+  return (
+    <div role="status" className="space-y-1.5">
+      <p className="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground">
+        <Loader2 className={cn('animate-spin text-primary', tall ? 'h-5 w-5' : 'h-4 w-4')} />
+        {label}
+      </p>
+      {Array.from({ length: rows }, (_, i) => (
+        <div
+          key={i}
+          aria-hidden
+          className="animate-pulse space-y-2 rounded-lg border border-border bg-card p-2"
+          style={{ opacity: 1 - i / (rows + 1), animationDelay: `${i * 120}ms` }}
+        >
+          {[0, 1].map((m) => (
+            <div key={m} className="flex items-center gap-2">
+              <span className={cn('h-3 shrink-0 rounded bg-foreground/10', tall ? 'w-20 sm:w-32' : 'w-14')} />
+              {Array.from({ length: tall ? 6 : 5 }, (_, j) => (
+                <span key={j} className={cn('min-w-0 rounded bg-foreground/10', tall ? 'h-9 w-9 sm:h-11 sm:w-11' : 'h-8 w-8')} />
+              ))}
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
@@ -243,7 +300,7 @@ function DuoRow({ duo, radar, onKill, onDeath, wide }) {
       onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && openProfile()}
       className={cn(
         'flex cursor-pointer items-stretch gap-2 overflow-hidden rounded-lg border bg-card pr-1 transition-colors hover:border-primary/60 hover:bg-accent/40',
-        selected ? 'border-primary' : duo.mine ? 'border-primary/60 bg-primary/10' : glow ? (GLOW[duo.tags[0]] ?? GLOW.other) : fresh ? 'border-emerald-400/70' : 'border-border',
+        duo.leavesAt ? 'border-red-500/80 bg-red-500/10' : selected ? 'border-primary' : duo.mine ? 'border-primary/60 bg-primary/10' : glow ? (GLOW[duo.tags[0]] ?? GLOW.other) : fresh ? 'border-emerald-400/70' : 'border-border',
       )}
     >
       <span className={cn('w-1 shrink-0', STRIPE[duo.tags[0]] ?? 'bg-border')} />
@@ -335,6 +392,7 @@ function DuoRow({ duo, radar, onKill, onDeath, wide }) {
               {duo.deaths.length === 2 ? 'Cayeron los dos' : `Cayó ${lastDeath.event.Victim.Name}`} {timeAgo(lastDeath.time, now)}
               <span className="font-normal text-muted-foreground">· {helpersText(lastDeath.event)}</span>
             </p>
+            {duo.leavesAt && <LeavingIn at={duo.leavesAt} />}
             <KillersToggle open={showKillers} onClick={stop(() => setShowKillers(!showKillers))} />
             {showKillers && <Killers event={lastDeath.event} others={duo.deaths.map((d) => d.event)} onClick={stop(() => onDeath(lastDeath.event))} className="flex-wrap gap-x-4 gap-y-1" />}
           </div>
@@ -605,6 +663,7 @@ function ActiveChips({ filters, patch }) {
   const chips = [
     filters.minIp > 0 && { label: `IP ${filters.minIp}+`, clear: { minIp: '' } },
     filters.minGear > 0 && { label: `Equipo ${gearLabel(filters.minGear)}+`, clear: { minGear: 0 } },
+    filters.hideDead && { label: 'Sin muertos', clear: { hideDead: false } },
     filters.weapon1 && { label: filters.weapon1, clear: { weapon1: '' } },
     filters.weapon2 && { label: filters.weapon2, clear: { weapon2: '' } },
   ].filter(Boolean);
@@ -702,6 +761,7 @@ function FiltersMenu({ radar }) {
           {check('hideOpen', `Ocultar los de mundo abierto, Ávalon y ZvZ${radar.openCount ? ` (${radar.openCount})` : ''}`)}
           {check('onlyConfirmed', 'Solo confirmados (2 kills o más de los dos solos)')}
           {check('hideCapped', 'Ocultar IP rebajado (Profundidades, Hellgate)')}
+          {check('hideDead', 'Ocultar a los que murieron (se quitan a los 30 s)')}
           {user && (
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <Checkbox checked={autoSave} onCheckedChange={(v) => setAutoSave(!!v)} />

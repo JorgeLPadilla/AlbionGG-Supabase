@@ -326,6 +326,7 @@ export function useMyCharacter() {
 
   const load = useCallback(async () => {
     if (!user) return setState({ loading: false, character: null });
+    setState((s) => (s.character ? s : { ...s, loading: true }));
     const { data, error } = await supabase
       .from('profiles')
       .select('albion_server, albion_player_id, albion_name')

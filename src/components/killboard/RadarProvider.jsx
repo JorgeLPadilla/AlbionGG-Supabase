@@ -38,6 +38,7 @@ const MAX_DEATHS = 4000;
 const MAX_FIGHTS = 12; // peleas con gente que se recuerdan de cada jugador
 const FALLEN_WINDOW = 60 * 60e3; // como mínimo; con más historial, los caídos cubren lo mismo que los dúos
 const NEW_MS = 30 * 1000; // cuánto queda iluminado lo recién llegado, desde que se ve en pantalla
+const DEAD_MS = 30 * 1000; // con "Ocultar muertos", cuánto sigue a la vista quien acaba de caer
 const PENDING_MS = 5 * 60e3; // cuánto espera un dúo nuevo a que abras su pestaña antes de dejar de ser novedad
 const CACHE_MS = 60 * 1000; // cada cuánto se guarda la copia local
 const CATCHUP_MS = 4 * 60e3; // con una copia más nueva que esto basta pedir lo que falta
@@ -60,6 +61,7 @@ export const DEFAULT_FILTERS = {
   hideOpen: true, // pelean en grupos de 3 o más, en batallas grandes o casi siempre con más gente: no están en Duo Mists
   onlyConfirmed: false, // exige varias kills limpias
   hideCapped: true, // IP muy bajo para el equipo que llevan: Profundidades o Hellgate
+  hideDead: false, // quita de la lista a los dúos con una muerte después de su última kill
   deathPreset: 'tagged',
   deathGear: 8, // para los caídos y para los que se fueron
   soundDuo: false,
@@ -158,6 +160,8 @@ export function RadarProvider({ children }) {
   const [partners, setPartners] = useState(() => new Map()); // id -> { mate, time }
   const [crowd, setCrowd] = useState(() => new Map()); // id -> peleas con más gente
   const [stats, setStats] = useState(EMPTY_STATS);
+  const [firstLoad, setFirstLoad] = useState(true); // hasta que responde la primera consulta, aunque haya copia local
+  const [widening, setWidening] = useState(false); // un filtro pidió más historial y viene en camino
   const [names, setNames] = useState({});
   const [tracked, setTracked] = useState(() => new Set());
   const [savedCount, setSavedCount] = useState(0);
@@ -227,7 +231,7 @@ export function RadarProvider({ children }) {
     if (seen.current.size > 20000) seen.current = new Set([...seen.current].slice(-5000));
     if (!initial) {
       fresh.forEach((e) => live.current.set(e.EventId, Date.now()));
-      setTimeout(() => setNow(Date.now()), NEW_MS + 100); // apaga el brillo a tiempo, sin esperar a la siguiente consulta
+      setTimeout(() => setNow(Date.now()), Math.max(NEW_MS, DEAD_MS) + 100); // quita a los muertos y apaga el brillo a tiempo, sin esperar a la siguiente consulta
     }
 
     const fights = new Map();
@@ -379,7 +383,10 @@ export function RadarProvider({ children }) {
       } catch (e) {
         if (current()) setStats((s) => ({ ...s, error: e.message }));
       } finally {
-        if (current()) busy.current = false;
+        if (current()) {
+          busy.current = false;
+          setFirstLoad(false);
+        }
         setNow(Date.now());
       }
     },
@@ -390,6 +397,7 @@ export function RadarProvider({ children }) {
   useEffect(() => {
     if (!started) return;
     run.current++;
+    setFirstLoad(true);
     seen.current = new Set();
     live.current = new Map();
     shown.current = new Map();
@@ -455,8 +463,21 @@ export function RadarProvider({ children }) {
     const l = loaded.current;
     if (!started || !l) return;
     if (Date.now() - feedMs(filters.maxAge) >= l.from - 60e3 && Math.min(Number(filters.minIp) || 0, HELLGATE_IP) >= l.minIp) return;
-    const id = setTimeout(() => poll(false), 600);
-    return () => clearTimeout(id);
+    let alive = true;
+    let id = null;
+    const go = async () => {
+      // Si hay otra consulta en curso se espera a que acabe: esa todavía no trae lo que falta.
+      if (busy.current) return void (id = setTimeout(go, 300));
+      await poll(false);
+      if (alive) setWidening(false);
+    };
+    setWidening(true);
+    id = setTimeout(go, 600);
+    return () => {
+      alive = false;
+      clearTimeout(id);
+      setWidening(false);
+    };
   }, [started, filters.maxAge, filters.minIp, poll]);
 
   const isFresh = useCallback((eventId) => now - (live.current.get(eventId) ?? 0) < NEW_MS, [now]);
@@ -496,16 +517,22 @@ export function RadarProvider({ children }) {
           const isNew = !mine && !deaths.length && arrivals.every(Boolean) && (filters.soundKind === 'all' || d.tags.includes(filters.soundKind));
           // Con "Solo confirmados" es novedad cuando llega la kill que lo confirma.
           const at = isNew && [...arrivals].sort((a, b) => a - b)[filters.onlyConfirmed ? CLEAN_KILLS - 1 : 0];
-          return { ...d, deaths, mine, newAt: at || null };
-        }),
-    [views, filters, names, lastDeath, myId],
+          // La muerte que llega en vivo se alcanza a ver antes de quitarlo; las que ya estaban al cargar, no.
+          const diedAt = Math.max(0, ...deaths.map((x) => live.current.get(x.event.EventId) ?? 0));
+          const leavesAt = filters.hideDead && deaths.length ? diedAt + DEAD_MS : null;
+          return { ...d, deaths, mine, newAt: at || null, leavesAt };
+        })
+        .filter((d) => d.leavesAt == null || d.leavesAt > now)
+        // Los que se están yendo van arriba, para que se vea quién murió.
+        .sort((a, b) => (b.leavesAt ?? 0) - (a.leavesAt ?? 0)),
+    [views, filters, names, lastDeath, myId, now],
   );
   const list = useMemo(() => everyTab.filter((d) => matchesFilters(d, filters, names)), [everyTab, filters, names]);
   // Cada pestaña cuenta lo que mostraría con el resto de filtros aplicados.
   const counts = useMemo(() => {
-    const n = (preset) => views.filter((d) => matchesFilters(d, { ...filters, preset }, names)).length;
+    const n = (preset) => everyTab.filter((d) => matchesFilters(d, { ...filters, preset }, names)).length;
     return { all: n('all'), healer: n('healer'), oneshot: n('oneshot') };
-  }, [views, filters, names]);
+  }, [everyTab, filters, names]);
 
   // Los que estaban en el radar y se fueron a otro contenido. Usan los mismos filtros que los caídos.
   const gone = useMemo(
@@ -607,7 +634,7 @@ export function RadarProvider({ children }) {
   );
 
   const value = {
-    start, server, setServer, filters, patchFilters, autoSave, setAutoSave, paused, setPaused, names, stats, savedCount, now, myId,
+    start, server, setServer, filters, patchFilters, autoSave, setAutoSave, paused, setPaused, names, stats, loading: firstLoad || widening, savedCount, now, myId,
     list, counts, openCount, fallen, gone, isFresh, isNewDuo, markShown, dismissNew, waiting, isTracked, trackPlayers, saveDuo,
   };
   return <RadarContext.Provider value={value}>{children}</RadarContext.Provider>;

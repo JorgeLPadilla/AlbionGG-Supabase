@@ -102,7 +102,7 @@ export default function ScoutedPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented options={PRESETS} value={preset} onChange={setPreset} counts={counts} />
+        <Segmented options={PRESETS} value={preset} onChange={setPreset} counts={rows ? counts : undefined} />
         <div className="relative flex-1 min-w-48">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input className="pl-8" placeholder="Buscar nombre, gremio o arma" value={query} onChange={(e) => setQuery(e.target.value)} />
